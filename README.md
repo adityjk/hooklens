@@ -88,6 +88,8 @@ lint → `tsc --noEmit` → tests → production build, and exits non-zero on th
 
 ## Roadmap
 
+- [ ] Test the retry worker: a non-2xx marks the attempt as failed, the fifth attempt dead-letters, and two workers never deliver the same event (mutation testing on 2026-12-09 showed these survive today)
+- [ ] Test the ingest route over HTTP: bad signature returns 401, replay returns 200 with `duplicate: true`, oversized body returns 413 (the route logic is currently only proven by hand)
 - [ ] Sessions + per-user endpoints
 - [ ] Replay a stored event by hand
 - [ ] Response body capture (currently only status code and timing)
