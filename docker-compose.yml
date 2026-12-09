@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: hooklens
+      POSTGRES_PASSWORD: hooklens
+      POSTGRES_DB: hooklens
+    ports:
+      - "5439:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hooklens -d hooklens"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - hooklens-db:/var/lib/postgresql/data
+
+volumes:
+  hooklens-db:

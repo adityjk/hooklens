@@ -1,0 +1,93 @@
+import { MAX_ATTEMPTS, nextDelayMs } from "./backoff";
+import type { Sql } from "./db";
+
+export type DeliveryResult = { ok: boolean; statusCode?: number; error?: string; durationMs: number };
+
+/** POSTs the stored payload to one destination. Never throws. */
+export async function deliver(
+  url: string,
+  payload: { headers: Record<string, string>; body: string },
+  options: { fetchImpl?: typeof fetch; timeoutMs?: number } = {},
+): Promise<DeliveryResult> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const started = Date.now();
+  try {
+    const response = await fetchImpl(url, {
+      method: "POST",
+      headers: { ...payload.headers, "content-type": payload.headers["content-type"] ?? "application/json" },
+      body: payload.body,
+      signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
+    });
+    return { ok: response.ok, statusCode: response.status, durationMs: Date.now() - started };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+      durationMs: Date.now() - started,
+    };
+  }
+}
+
+/**
+ * Claims due events with `for update skip locked` so two workers never deliver
+ * the same event, attempts each once, then schedules the next try or buries it.
+ */
+export async function runDueAttempts(
+  sql: Sql,
+  options: { limit?: number; fetchImpl?: typeof fetch; rng?: () => number } = {},
+) {
+  const limit = options.limit ?? 20;
+  const summary = { claimed: 0, delivered: 0, retried: 0, dead: 0 };
+
+  const claimed = await sql.begin(async (tx) => {
+    const rows = await tx<{ id: string; attempts: number; target_url: string; headers: Record<string, string>; body: string }[]>`
+      select ev.id, ev.attempts, ep.target_url, ev.headers, ev.body
+      from events ev
+      join endpoints ep on ep.id = ev.endpoint_id
+      where ev.status = 'pending'
+        and ev.next_attempt_at <= now()
+        and ep.target_url is not null
+        and ep.active
+      order by ev.next_attempt_at
+      limit ${limit}
+      for update of ev skip locked
+    `;
+    return rows;
+  });
+
+  summary.claimed = claimed.length;
+
+  for (const row of claimed) {
+    const attempt = row.attempts + 1;
+    const result = await deliver(row.target_url, { headers: row.headers, body: row.body }, {
+      fetchImpl: options.fetchImpl,
+    });
+
+    await sql.begin(async (tx) => {
+      await tx`
+        insert into attempts (event_id, attempt_no, status_code, error, duration_ms)
+        values (${row.id}, ${attempt}, ${result.statusCode ?? null}, ${result.error ?? null}, ${result.durationMs})
+      `;
+      if (result.ok) {
+        await tx`update events set status = 'delivered', attempts = ${attempt}, next_attempt_at = null where id = ${row.id}`;
+        return;
+      }
+      if (attempt >= MAX_ATTEMPTS) {
+        await tx`update events set status = 'dead', attempts = ${attempt}, next_attempt_at = null where id = ${row.id}`;
+        return;
+      }
+      const delay = nextDelayMs(attempt, options.rng);
+      await tx`
+        update events
+        set attempts = ${attempt}, next_attempt_at = now() + (${delay} || ' milliseconds')::interval
+        where id = ${row.id}
+      `;
+    });
+
+    if (result.ok) summary.delivered += 1;
+    else if (attempt >= MAX_ATTEMPTS) summary.dead += 1;
+    else summary.retried += 1;
+  }
+
+  return summary;
+}

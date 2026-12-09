@@ -1,0 +1,97 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getDb } from "@/lib/db";
+import { getEndpoint, listEvents } from "@/lib/events";
+
+export const dynamic = "force-dynamic";
+
+export default async function EndpointPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const sql = getDb();
+  const endpoint = await getEndpoint(sql, id);
+  if (!endpoint) notFound();
+  const events = await listEvents(sql, endpoint.id, 100);
+
+  return (
+    <main className="mx-auto w-full max-w-4xl px-6 py-12">
+      <Link href="/" className="font-mono text-xs text-zinc-500 hover:text-teal-300">
+        ← all endpoints
+      </Link>
+
+      <header className="mt-4 mb-8">
+        <h1 className="text-xl text-white">{endpoint.name}</h1>
+        <dl className="mt-3 space-y-1 font-mono text-xs text-zinc-500">
+          <div>
+            ingest → <span className="text-teal-300">POST /api/ingest/{endpoint.slug}</span>
+          </div>
+          <div>
+            verify →{" "}
+            {endpoint.secret ? (
+              <span className="text-teal-300">hmac-sha256, 300s tolerance</span>
+            ) : (
+              <span className="text-zinc-600">unsigned (no secret)</span>
+            )}
+          </div>
+          <div>
+            deliver →{" "}
+            {endpoint.target_url ? (
+              <span className="text-zinc-300">{endpoint.target_url}</span>
+            ) : (
+              <span className="text-zinc-600">no target url (inspect only)</span>
+            )}
+          </div>
+        </dl>
+      </header>
+
+      <h2 className="mb-3 font-mono text-xs uppercase tracking-widest text-zinc-500">events</h2>
+      {events.length === 0 ? (
+        <p className="rounded-md border border-white/10 bg-white/[0.02] px-4 py-6 text-sm text-zinc-500">
+          Nothing received yet.
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {events.map((event) => (
+            <li key={event.id} className="rounded-md border border-white/10 bg-white/[0.02]">
+              <details>
+                <summary className="flex cursor-pointer flex-wrap items-center gap-3 px-4 py-3 font-mono text-xs">
+                  <StatusPill status={event.status} />
+                  <span className="text-zinc-400">{new Date(event.received_at).toISOString()}</span>
+                  <span className="text-zinc-600">{event.body_sha256.slice(0, 12)}</span>
+                  {event.signature_ok === false ? (
+                    <span className="text-red-400">bad signature</span>
+                  ) : null}
+                  <span className="ml-auto text-zinc-500">attempts {event.attempts}</span>
+                </summary>
+                <div className="border-t border-white/5 px-4 py-3">
+                  <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed text-zinc-300">
+                    {prettyBody(event.body)}
+                  </pre>
+                </div>
+              </details>
+            </li>
+          ))}
+        </ul>
+      )}
+    </main>
+  );
+}
+
+function prettyBody(body: string) {
+  try {
+    return JSON.stringify(JSON.parse(body), null, 2);
+  } catch {
+    return body;
+  }
+}
+
+function StatusPill({ status }: { status: "pending" | "delivered" | "dead" }) {
+  const tone =
+    status === "delivered"
+      ? "border-teal-400/30 bg-teal-400/10 text-teal-300"
+      : status === "dead"
+        ? "border-red-500/30 bg-red-500/10 text-red-300"
+        : "border-amber-400/30 bg-amber-400/10 text-amber-300";
+  return (
+    <span className={`rounded border px-2 py-0.5 uppercase tracking-wide ${tone}`}>{status}</span>
+  );
+}

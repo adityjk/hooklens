@@ -1,0 +1,105 @@
+import type { Sql } from "./db";
+
+export type Endpoint = {
+  id: string;
+  slug: string;
+  name: string;
+  secret: string | null;
+  target_url: string | null;
+  active: boolean;
+  created_at: string;
+};
+
+export type EventRow = {
+  id: string;
+  endpoint_id: string;
+  dedupe_key: string;
+  method: string;
+  headers: Record<string, string>;
+  body: string;
+  body_sha256: string;
+  signature_ok: boolean | null;
+  status: "pending" | "delivered" | "dead";
+  attempts: number;
+  next_attempt_at: string | null;
+  received_at: string;
+};
+
+export async function listEndpoints(sql: Sql) {
+  return sql<(Endpoint & { event_count: number; pending_count: number })[]>`
+    select e.*, count(ev.id)::int as event_count,
+           count(ev.id) filter (where ev.status = 'pending')::int as pending_count
+    from endpoints e
+    left join events ev on ev.endpoint_id = e.id
+    group by e.id
+    order by e.created_at desc
+  `;
+}
+
+export async function getEndpoint(sql: Sql, id: string) {
+  const [row] = await sql<Endpoint[]>`select * from endpoints where id = ${id}`;
+  return row ?? null;
+}
+
+export async function getEndpointBySlug(sql: Sql, slug: string) {
+  const [row] = await sql<Endpoint[]>`select * from endpoints where slug = ${slug}`;
+  return row ?? null;
+}
+
+export async function createEndpoint(
+  sql: Sql,
+  input: { name: string; slug: string; secret?: string | null; targetUrl?: string | null },
+) {
+  const [row] = await sql<Endpoint[]>`
+    insert into endpoints ${sql({
+      name: input.name,
+      slug: input.slug,
+      secret: input.secret ?? null,
+      target_url: input.targetUrl ?? null,
+    })}
+    returning *
+  `;
+  return row;
+}
+
+export async function listEvents(sql: Sql, endpointId: string, limit = 50) {
+  return sql<EventRow[]>`
+    select * from events where endpoint_id = ${endpointId}
+    order by received_at desc limit ${limit}
+  `;
+}
+
+/**
+ * Stores an inbound event once per dedupe key. A repeat delivery returns the
+ * existing row instead of creating a second one, so sender retries are safe.
+ */
+export async function recordEvent(
+  sql: Sql,
+  input: {
+    endpointId: string;
+    rawBody: string;
+    headers: Record<string, string>;
+    dedupeKey: string;
+    signatureOk: boolean | null;
+    bodySha256: string;
+    method?: string;
+  },
+) {
+  const [row] = await sql<EventRow[]>`
+    insert into events (
+      endpoint_id, dedupe_key, method, headers, body, body_sha256, signature_ok, status, next_attempt_at
+    ) values (
+      ${input.endpointId}, ${input.dedupeKey}, ${input.method ?? "POST"},
+      ${sql.json(input.headers)}, ${input.rawBody}, ${input.bodySha256},
+      ${input.signatureOk}, 'pending', now()
+    )
+    on conflict (endpoint_id, dedupe_key) do nothing
+    returning *
+  `;
+  if (row) return { event: row, duplicate: false };
+
+  const [existing] = await sql<EventRow[]>`
+    select * from events where endpoint_id = ${input.endpointId} and dedupe_key = ${input.dedupeKey}
+  `;
+  return { event: existing, duplicate: true };
+}
