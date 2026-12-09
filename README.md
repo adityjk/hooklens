@@ -10,7 +10,7 @@ sender ──► POST /api/ingest/:slug ──► verify HMAC ──► dedupe b
                                           ▼
                                    events (postgres)
                                           │
-                              worker: for update skip locked
+                        worker: claim rows (skip locked + lease)
                                           │
                                           ▼
                                     POST target_url
@@ -63,7 +63,7 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 ## Design decisions
 
 - **Dedupe key is explicit.** A sender's `x-idempotency-key` wins; otherwise the SHA-256 of the raw body is used. The unique index `(endpoint_id, dedupe_key)` is the actual guarantee, not application logic, so concurrent retries still collapse.
-- **Retries use `for update skip locked`.** Two workers can run side by side without double-sending. Backoff is 5s, 30s, 2m, 10m, 1h with ±20% jitter.
+- **Retries claim with `for update skip locked` plus a lease.** Row locks only live for the claiming transaction, so the claim also pushes `next_attempt_at` two minutes out; without that lease a second worker re-reads the same row and sends it twice (a test caught exactly this). Backoff is 5s, 30s, 2m, 10m, 1h with ±20% jitter.
 - **Raw body, not parsed JSON.** Verification must hash the bytes the sender signed, so the handler reads text first and stores it verbatim.
 - **No ORM.** One schema file, plain SQL, a 40-line migration runner. The queries are the documentation.
 - **Failed deliveries are not deleted.** They become `dead` with their attempt history, which is the only way to debug a webhook that "sometimes doesn't arrive".
@@ -71,9 +71,16 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 ## Tests and the local gate
 
 ```bash
-npm test        # unit: signature, backoff; integration: dedupe (needs DATABASE_URL)
+npm test        # 19 tests, 5 files (needs DATABASE_URL for the integration ones)
 npm run ci      # the whole gate, exactly what must pass before a push
 ```
+
+Coverage is behavioural, not line-count theatre: signature verification and its replay window, the
+backoff curve and its jitter bounds, dedupe at the SQL unique index, the retry worker (failure,
+success, dead-letter, two workers on one event), and the ingest route called over HTTP (404/401/202/
+200-duplicate/413, idempotency key beating the body hash). Each of the ten mutations used to check
+this suite — removing the replay window, forcing `delivered` on failure, dropping the claim lease,
+and so on — makes at least one test fail.
 
 `npm run ci` boots an embedded Postgres if nothing is listening on `:5439`, migrates, then runs
 lint → `tsc --noEmit` → tests → production build, and exits non-zero on the first failure.
@@ -88,8 +95,6 @@ lint → `tsc --noEmit` → tests → production build, and exits non-zero on th
 
 ## Roadmap
 
-- [ ] Test the retry worker: a non-2xx marks the attempt as failed, the fifth attempt dead-letters, and two workers never deliver the same event (mutation testing on 2026-12-09 showed these survive today)
-- [ ] Test the ingest route over HTTP: bad signature returns 401, replay returns 200 with `duplicate: true`, oversized body returns 413 (the route logic is currently only proven by hand)
 - [ ] Sessions + per-user endpoints
 - [ ] Replay a stored event by hand
 - [ ] Response body capture (currently only status code and timing)

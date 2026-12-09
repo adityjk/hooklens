@@ -3,6 +3,9 @@ import type { Sql } from "./db";
 
 export type DeliveryResult = { ok: boolean; statusCode?: number; error?: string; durationMs: number };
 
+/** A claimed event is invisible to other workers for this long, even if we die mid-delivery. */
+const CLAIM_LEASE_MS = 120_000;
+
 /** POSTs the stored payload to one destination. Never throws. */
 export async function deliver(
   url: string,
@@ -52,6 +55,15 @@ export async function runDueAttempts(
       limit ${limit}
       for update of ev skip locked
     `;
+    if (rows.length > 0) {
+      // The lease is what makes the claim exclusive: `skip locked` only holds the
+      // lock for this transaction, so without it a second worker re-reads the row.
+      await tx`
+        update events
+        set next_attempt_at = now() + (${CLAIM_LEASE_MS} || ' milliseconds')::interval
+        where id in ${tx(rows.map((row) => row.id))}
+      `;
+    }
     return rows;
   });
 

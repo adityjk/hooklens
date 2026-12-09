@@ -12,3 +12,12 @@ One entry per working session. What changed, why, and what is still risky.
 - Local DB without Docker: `npm run db:dev` boots an embedded Postgres on 5439 (the machine has no Docker daemon).
 - Gate: lint, `tsc --noEmit`, 9 tests (2 integration against real Postgres), production build — all green.
 - Risk: management routes are unauthenticated; CI workflow is written but not yet pushed because the `gh` token lacks the `workflow` scope.
+
+## 2026-12-09 — day 0, second pass (mutation testing)
+
+- Ran mutation testing on the suite: 7 mutations, 4 caught (replay window, always-valid signature, backoff numbers, dedupe key), 3 survived — the retry worker and the ingest route had no tests at all.
+- Added `tests/worker.integration.test.ts`: failed delivery stays pending with an attempt row, success clears the schedule, the last attempt dead-letters, and two concurrent workers deliver once.
+- That concurrency test found a real bug: `for update skip locked` held the lock only for the claim transaction, so both workers claimed the same event and sent it twice. Fixed with a two-minute claim lease written in the same transaction.
+- Added `tests/ingest-route.integration.test.ts`: 404, 401 (bad and stale signature, nothing stored), 202, 200 duplicate, sender idempotency key beating the body hash, 413 over 1 MB.
+- Re-ran mutation testing: 10/10 mutations now caught. Suite is 19 tests in 5 files.
+- Code metrics for the record: 653 source lines, 13 files, max cyclomatic 9, max nesting 3, 0 duplicate blocks, no `any`/`ts-ignore`/`eslint-disable`.
