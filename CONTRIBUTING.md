@@ -3,17 +3,17 @@
 Small project, short rules.
 
 ```bash
-docker compose up -d db
 cp .env.example .env
 npm ci
+npm run db:dev      # embedded Postgres on :5439 (no Docker needed)
 npm run db:migrate
 npm run dev
 ```
 
-Before opening a PR:
+The gate is local, and the pre-push hook runs it for you:
 
 ```bash
-npm run lint && npm run typecheck && npm test
+npm run ci          # migrate, lint, typecheck, test, build
 ```
 
 - Keep the diff minimal; a feature nobody asked for gets rejected.

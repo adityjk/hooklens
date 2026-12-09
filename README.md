@@ -68,13 +68,17 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 - **No ORM.** One schema file, plain SQL, a 40-line migration runner. The queries are the documentation.
 - **Failed deliveries are not deleted.** They become `dead` with their attempt history, which is the only way to debug a webhook that "sometimes doesn't arrive".
 
-## Tests
+## Tests and the local gate
 
 ```bash
 npm test        # unit: signature, backoff; integration: dedupe (needs DATABASE_URL)
+npm run ci      # the whole gate, exactly what must pass before a push
 ```
 
-CI runs lint, `tsc --noEmit`, the test suite against a real Postgres service, and a production build on every push.
+`npm run ci` boots an embedded Postgres if nothing is listening on `:5439`, migrates, then runs
+lint → `tsc --noEmit` → tests → production build, and exits non-zero on the first failure.
+`.githooks/pre-push` calls it, so a red tree cannot be pushed; `npm install` wires the hook up via
+`core.hooksPath`. No hosted CI: the gate lives next to the code and costs nothing.
 
 ## Known limits
 

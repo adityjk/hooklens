@@ -1,0 +1,3 @@
+#!/bin/sh
+# Runs the same gate as `npm run ci` before anything leaves this machine.
+exec npm run --silent ci
