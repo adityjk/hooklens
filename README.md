@@ -25,11 +25,13 @@ Most webhook demo apps stop at "print the JSON". The parts that break in product
 ## Quick start
 
 ```bash
-docker compose up -d db
 cp .env.example .env
 npm ci
+
+docker compose up -d db   # or: npm run db:dev  (embedded Postgres, no Docker daemon)
 npm run db:migrate
-npm run dev            # http://localhost:3000
+npm run db:seed           # optional demo endpoint
+npm run dev               # http://localhost:3000
 ```
 
 Create an endpoint in the UI, then send it something:
