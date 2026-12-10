@@ -30,3 +30,12 @@ One entry per working session. What changed, why, and what is still risky.
 - Tests: 23 in 6 files. New assertions cover the reply stored on a 503, the reply readable through `listEvents`, and a 3000-character reply cut to 2048.
 - Risk: only the latest attempt is rendered — older attempts stay in the table without a UI. Replies are stored as text, so a non-UTF8 reply shows replacement characters.
 - Gate: `npm run ci` green (migrate, lint, tsc, tests, build). Merged as #2.
+
+## 2026-12-10 — response body capture, then the bug behind it
+
+- Split delivery debugging into one PR: `attempts.response_body` (migration 003), captured per attempt, 2 KB cap, shown in the event timeline as the latest reply.
+- Adversarial review then found the cap was cosmetic: `deliver()` buffered the whole reply with `response.text()` and sliced afterwards, so a 5 MB streaming receiver was pulled 5,000,192 bytes to store 2,048.
+- Fixed in its own PR by reading through `response.body.getReader()` until the cap and cancelling the rest; a broken stream keeps whatever arrived.
+- Tests: 26 total now. New coverage proves the cap mid-stream, an empty body, a stream that errors, and the copy semantics of a manual replay.
+- Process note: three PRs merged today (#2 feature, #3 journal, #4 fix), each with a green local gate before merge.
+
