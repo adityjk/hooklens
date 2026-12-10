@@ -67,6 +67,7 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 - **Retries claim with `for update skip locked` plus a lease.** Row locks only live for the claiming transaction, so the claim also pushes `next_attempt_at` two minutes out; without that lease a second worker re-reads the same row and sends it twice (a test caught exactly this). Backoff is 5s, 30s, 2m, 10m, 1h with ±20% jitter.
 - **Raw body, not parsed JSON.** Verification must hash the bytes the sender signed, so the handler reads text first and stores it verbatim.
 - **No ORM.** One schema file, plain SQL, a 40-line migration runner. The queries are the documentation.
+- **The reply cap is enforced while reading, not after.** The worker reads the receiver's stream up to 2 KB and then cancels it; buffering the whole reply first would let one large or endless response stall the worker and hold it in memory.
 - **Failed deliveries are not deleted.** They become `dead` with their attempt history, which is the only way to debug a webhook that "sometimes doesn't arrive".
 - **The receiver's reply is stored, capped at 2 KB.** Status code alone does not explain a `400`: the body does. The cap keeps a receiver returning a 5 MB error page from bloating the table.
 
