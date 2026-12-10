@@ -21,3 +21,12 @@ One entry per working session. What changed, why, and what is still risky.
 - Added `tests/ingest-route.integration.test.ts`: 404, 401 (bad and stale signature, nothing stored), 202, 200 duplicate, sender idempotency key beating the body hash, 413 over 1 MB.
 - Re-ran mutation testing: 10/10 mutations now caught. Suite is 19 tests in 5 files.
 - Code metrics for the record: 653 source lines, 13 files, max cyclomatic 9, max nesting 3, 0 duplicate blocks, no `any`/`ts-ignore`/`eslint-disable`.
+
+## 2026-12-10 — response body capture
+
+- Delivery attempts now store the downstream reply text (first 2 KB, success or failure) in `attempts.response_body` via `migrations/003_attempt_response_body.sql`.
+- `listEvents()` returns `last_attempt` per event, so the endpoint page and `GET /api/endpoints/:id/events` show the latest reply beside the payload.
+- Why: a status code alone does not explain a 400 from the receiver; the reply body is what makes a failing hook debuggable.
+- Tests: 23 in 6 files. New assertions cover the reply stored on a 503, the reply readable through `listEvents`, and a 3000-character reply cut to 2048.
+- Risk: only the latest attempt is rendered — older attempts stay in the table without a UI. Replies are stored as text, so a non-UTF8 reply shows replacement characters.
+- Gate: `npm run ci` green (migrate, lint, tsc, tests, build). Merged as #2.
