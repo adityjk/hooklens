@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { getEndpoint, listEvents } from "@/lib/events";
+import { replayEventAction } from "@/app/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -60,7 +61,20 @@ export default async function EndpointPage({ params }: { params: Promise<{ id: s
                   {event.signature_ok === false ? (
                     <span className="text-red-400">bad signature</span>
                   ) : null}
-                  <span className="ml-auto text-zinc-500">attempts {event.attempts}</span>
+                  <span className="ml-auto flex items-center gap-3 text-zinc-500">
+                    {event.replayed_from ? <span className="text-sky-300">replayed</span> : null}
+                    <span>attempts {event.attempts}</span>
+                    <form action={replayEventAction}>
+                      <input type="hidden" name="eventId" value={event.id} />
+                      <input type="hidden" name="endpointId" value={endpoint.id} />
+                      <button
+                        type="submit"
+                        className="rounded border border-white/15 px-2 py-0.5 text-zinc-300 hover:border-teal-400/60 hover:text-teal-300"
+                      >
+                        kirim ulang
+                      </button>
+                    </form>
+                  </span>
                 </summary>
                 <div className="border-t border-white/5 px-4 py-3">
                   <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed text-zinc-300">

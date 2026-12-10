@@ -23,6 +23,7 @@ export type EventRow = {
   attempts: number;
   next_attempt_at: string | null;
   received_at: string;
+  replayed_from?: string | null;
 };
 
 export async function listEndpoints(sql: Sql) {
@@ -102,4 +103,27 @@ export async function recordEvent(
     select * from events where endpoint_id = ${input.endpointId} and dedupe_key = ${input.dedupeKey}
   `;
   return { event: existing, duplicate: true };
+}
+
+/**
+ * Re-queues a stored event as a fresh row so the worker picks it up again.
+ * A new dedupe key is required: the unique (endpoint_id, dedupe_key) index is
+ * what stops real duplicates, and a manual replay is deliberately not one.
+ */
+export async function replayEvent(sql: Sql, eventId: string) {
+  const [original] = await sql<EventRow[]>`select * from events where id = ${eventId}`;
+  if (!original) return null;
+
+  const [row] = await sql<EventRow[]>`
+    insert into events (
+      endpoint_id, dedupe_key, method, headers, body, body_sha256, signature_ok,
+      status, attempts, next_attempt_at, replayed_from
+    ) values (
+      ${original.endpoint_id}, ${`replay:${crypto.randomUUID()}`}, ${original.method},
+      ${sql.json(original.headers)}, ${original.body}, ${original.body_sha256},
+      ${original.signature_ok}, 'pending', 0, now(), ${original.id}
+    )
+    returning *
+  `;
+  return row;
 }

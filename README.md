@@ -56,6 +56,7 @@ Send the same body twice: the second call returns `200 { "duplicate": true }` an
 | `GET` | `/api/endpoints` | List endpoints with event and pending counts |
 | `POST` | `/api/endpoints` | Create an endpoint (`name`, `slug`, optional `secret`, `targetUrl`) |
 | `GET` | `/api/endpoints/:id/events?limit=50` | Recent events for one endpoint |
+| `POST` | `/api/events/:id/replay` | Queue the stored payload again as a new event (`201`), `404` when the id is unknown |
 | `POST` | `/api/worker/run` | Deliver due retries. Requires `Authorization: Bearer $WORKER_TOKEN` |
 
 Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 of "t.body">`. Anything older than 300 seconds is rejected as a replay.
@@ -71,7 +72,7 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 ## Tests and the local gate
 
 ```bash
-npm test        # 19 tests, 5 files (needs DATABASE_URL for the integration ones)
+npm test        # 22 tests, 6 files (needs DATABASE_URL for the integration ones)
 npm run ci      # the whole gate, exactly what must pass before a push
 ```
 
@@ -96,7 +97,6 @@ lint → `tsc --noEmit` → tests → production build, and exits non-zero on th
 ## Roadmap
 
 - [ ] Sessions + per-user endpoints
-- [ ] Replay a stored event by hand
 - [ ] Response body capture (currently only status code and timing)
 - [ ] Scheduled worker via `pg_cron` or a container sidecar
 
