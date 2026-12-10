@@ -1,10 +1,19 @@
 import { MAX_ATTEMPTS, nextDelayMs } from "./backoff";
 import type { Sql } from "./db";
 
-export type DeliveryResult = { ok: boolean; statusCode?: number; error?: string; durationMs: number };
+export type DeliveryResult = {
+  ok: boolean;
+  statusCode?: number;
+  error?: string;
+  responseBody?: string;
+  durationMs: number;
+};
 
 /** A claimed event is invisible to other workers for this long, even if we die mid-delivery. */
 const CLAIM_LEASE_MS = 120_000;
+
+/** shortcut: replies are cut at 2 KB, raise it if a receiver's error page needs more. */
+const RESPONSE_BODY_CAP = 2048;
 
 /** POSTs the stored payload to one destination. Never throws. */
 export async function deliver(
@@ -21,7 +30,12 @@ export async function deliver(
       body: payload.body,
       signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
     });
-    return { ok: response.ok, statusCode: response.status, durationMs: Date.now() - started };
+    return {
+      ok: response.ok,
+      statusCode: response.status,
+      responseBody: (await response.text().catch(() => "")).slice(0, RESPONSE_BODY_CAP),
+      durationMs: Date.now() - started,
+    };
   } catch (error) {
     return {
       ok: false,
@@ -77,8 +91,8 @@ export async function runDueAttempts(
 
     await sql.begin(async (tx) => {
       await tx`
-        insert into attempts (event_id, attempt_no, status_code, error, duration_ms)
-        values (${row.id}, ${attempt}, ${result.statusCode ?? null}, ${result.error ?? null}, ${result.durationMs})
+        insert into attempts (event_id, attempt_no, status_code, error, duration_ms, response_body)
+        values (${row.id}, ${attempt}, ${result.statusCode ?? null}, ${result.error ?? null}, ${result.durationMs}, ${result.responseBody ?? null})
       `;
       if (result.ok) {
         await tx`update events set status = 'delivered', attempts = ${attempt}, next_attempt_at = null where id = ${row.id}`;

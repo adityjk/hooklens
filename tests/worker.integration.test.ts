@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import postgres from "postgres";
-import { createEndpoint, recordEvent } from "@/lib/events";
+import { createEndpoint, listEvents, recordEvent } from "@/lib/events";
 import { MAX_ATTEMPTS } from "@/lib/backoff";
 import { runDueAttempts } from "@/lib/retry";
 
@@ -52,9 +52,10 @@ suite("runDueAttempts against postgres", () => {
     expect(row.status).toBe("pending");
     expect(row.attempts).toBe(1);
 
-    const attempts = await sql`select status_code from attempts where event_id = ${event.id}`;
+    const attempts = await sql`select status_code, response_body from attempts where event_id = ${event.id}`;
     expect(attempts).toHaveLength(1);
     expect(attempts[0].status_code).toBe(503);
+    expect(attempts[0].response_body).toBe("down");
   });
 
   it("marks a delivered event and clears its schedule", async () => {
@@ -67,6 +68,20 @@ suite("runDueAttempts against postgres", () => {
     expect(row.status).toBe("delivered");
     expect(row.attempts).toBe(1);
     expect(row.next_attempt_at).toBeNull();
+
+    const [listed] = await listEvents(sql, endpointId, 50);
+    expect(listed.last_attempt?.status_code).toBe(200);
+    expect(listed.last_attempt?.response_body).toBe("{}");
+  });
+
+  it("keeps only the first 2 KB of a reply", async () => {
+    const event = await seedEvent();
+    const huge = async () => new Response("x".repeat(3000), { status: 200 });
+
+    await runDueAttempts(sql, { fetchImpl: huge });
+
+    const [attempt] = await sql`select response_body from attempts where event_id = ${event.id}`;
+    expect(attempt.response_body).toHaveLength(2048);
   });
 
   it("buries the event once the last attempt fails", async () => {

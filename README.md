@@ -55,7 +55,7 @@ Send the same body twice: the second call returns `200 { "duplicate": true }` an
 | `POST` | `/api/ingest/:slug` | Ingest one event. `202` created, `200` duplicate, `401` bad signature, `404` unknown/inactive endpoint, `413` over 1 MB |
 | `GET` | `/api/endpoints` | List endpoints with event and pending counts |
 | `POST` | `/api/endpoints` | Create an endpoint (`name`, `slug`, optional `secret`, `targetUrl`) |
-| `GET` | `/api/endpoints/:id/events?limit=50` | Recent events for one endpoint |
+| `GET` | `/api/endpoints/:id/events?limit=50` | Recent events for one endpoint, each with its latest delivery reply (`last_attempt`) |
 | `POST` | `/api/events/:id/replay` | Queue the stored payload again as a new event (`201`), `404` when the id is unknown |
 | `POST` | `/api/worker/run` | Deliver due retries. Requires `Authorization: Bearer $WORKER_TOKEN` |
 
@@ -68,11 +68,12 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 - **Raw body, not parsed JSON.** Verification must hash the bytes the sender signed, so the handler reads text first and stores it verbatim.
 - **No ORM.** One schema file, plain SQL, a 40-line migration runner. The queries are the documentation.
 - **Failed deliveries are not deleted.** They become `dead` with their attempt history, which is the only way to debug a webhook that "sometimes doesn't arrive".
+- **The receiver's reply is stored, capped at 2 KB.** Status code alone does not explain a `400`: the body does. The cap keeps a receiver returning a 5 MB error page from bloating the table.
 
 ## Tests and the local gate
 
 ```bash
-npm test        # 22 tests, 6 files (needs DATABASE_URL for the integration ones)
+npm test        # 23 tests, 6 files (needs DATABASE_URL for the integration ones)
 npm run ci      # the whole gate, exactly what must pass before a push
 ```
 
@@ -93,11 +94,12 @@ lint → `tsc --noEmit` → tests → production build, and exits non-zero on th
 - Management routes are unauthenticated: this is a single-user local tool, not a multi-tenant SaaS. Auth and per-user endpoints are the next real step.
 - One worker loop, triggered by HTTP. A production version would move it to a queue with a scheduler.
 - No custom outbound headers or payload transformation yet.
+- Only the latest reply per event is rendered; earlier attempts live in the `attempts` table but have no UI.
 
 ## Roadmap
 
 - [ ] Sessions + per-user endpoints
-- [ ] Response body capture (currently only status code and timing)
+- [x] Response body capture (latest reply per event, capped at 2 KB)
 - [ ] Scheduled worker via `pg_cron` or a container sidecar
 
 ## License

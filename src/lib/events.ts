@@ -10,6 +10,15 @@ export type Endpoint = {
   created_at: string;
 };
 
+export type Attempt = {
+  attempt_no: number;
+  status_code: number | null;
+  error: string | null;
+  response_body: string | null;
+  duration_ms: number | null;
+  attempted_at: string;
+};
+
 export type EventRow = {
   id: string;
   endpoint_id: string;
@@ -24,6 +33,7 @@ export type EventRow = {
   next_attempt_at: string | null;
   received_at: string;
   replayed_from?: string | null;
+  last_attempt?: Attempt | null;
 };
 
 export async function listEndpoints(sql: Sql) {
@@ -63,10 +73,18 @@ export async function createEndpoint(
   return row;
 }
 
+/** Events plus the latest delivery reply, which is what anyone debugging a hook reads first. */
 export async function listEvents(sql: Sql, endpointId: string, limit = 50) {
   return sql<EventRow[]>`
-    select * from events where endpoint_id = ${endpointId}
-    order by received_at desc limit ${limit}
+    select ev.*, (
+      select to_jsonb(a) from attempts a
+      where a.event_id = ev.id
+      order by a.attempt_no desc
+      limit 1
+    ) as last_attempt
+    from events ev
+    where ev.endpoint_id = ${endpointId}
+    order by ev.received_at desc limit ${limit}
   `;
 }
 
