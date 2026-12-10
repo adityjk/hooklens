@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
-import { createEndpoint } from "@/lib/events";
+import { createEndpoint, replayEvent } from "@/lib/events";
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,63}$/;
 
@@ -23,4 +23,16 @@ export async function createEndpointAction(formData: FormData) {
   });
   revalidatePath("/");
   redirect(`/e/${endpoint.id}`);
+}
+
+export async function replayEventAction(formData: FormData) {
+  const eventId = String(formData.get("eventId") ?? "");
+  const endpointId = String(formData.get("endpointId") ?? "");
+  if (!eventId || !endpointId) redirect("/");
+
+  const row = await replayEvent(getDb(), eventId);
+  if (!row) redirect(`/e/${endpointId}?error=replay-failed`);
+
+  revalidatePath(`/e/${endpointId}`);
+  redirect(`/e/${endpointId}`);
 }
