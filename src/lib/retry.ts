@@ -15,6 +15,38 @@ const CLAIM_LEASE_MS = 120_000;
 /** shortcut: replies are cut at 2 KB, raise it if a receiver's error page needs more. */
 const RESPONSE_BODY_CAP = 2048;
 
+/**
+ * Reads at most `cap` bytes and then hangs up on the receiver. `response.text()`
+ * would buffer the whole reply first — a 200 MB file or an endless stream would
+ * stall the worker and hold all of it in memory just to throw 99% away.
+ */
+async function readCapped(response: Response, cap: number): Promise<string> {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (size < cap) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      size += value.byteLength;
+    }
+  } catch {
+    // A broken stream must not fail the delivery: keep whatever arrived.
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+
+  const merged = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged.subarray(0, cap));
+}
+
 /** POSTs the stored payload to one destination. Never throws. */
 export async function deliver(
   url: string,
@@ -33,7 +65,7 @@ export async function deliver(
     return {
       ok: response.ok,
       statusCode: response.status,
-      responseBody: (await response.text().catch(() => "")).slice(0, RESPONSE_BODY_CAP),
+      responseBody: await readCapped(response, RESPONSE_BODY_CAP),
       durationMs: Date.now() - started,
     };
   } catch (error) {
