@@ -55,7 +55,7 @@ Send the same body twice: the second call returns `200 { "duplicate": true }` an
 | `POST` | `/api/ingest/:slug` | Ingest one event. `202` created, `200` duplicate, `401` bad signature, `404` unknown/inactive endpoint, `413` over 1 MB |
 | `GET` | `/api/endpoints` | List endpoints with event and pending counts |
 | `POST` | `/api/endpoints` | Create an endpoint (`name`, `slug`, optional `secret`, `targetUrl`) |
-| `GET` | `/api/endpoints/:id/events?limit=50` | Recent events for one endpoint, each with its latest delivery reply (`last_attempt`) |
+| `GET` | `/api/endpoints/:id/events?limit=50` | Recent events for one endpoint, each with `last_attempt` and the full `attempts_history` ordered by attempt number |
 | `POST` | `/api/events/:id/replay` | Queue the stored payload again as a new event (`201`), `404` when the id is unknown |
 | `POST` | `/api/worker/run` | Deliver due retries. Requires `Authorization: Bearer $WORKER_TOKEN` |
 
@@ -95,7 +95,7 @@ lint → `tsc --noEmit` → tests → production build, and exits non-zero on th
 - Management routes are unauthenticated: this is a single-user local tool, not a multi-tenant SaaS. Auth and per-user endpoints are the next real step.
 - One worker loop, triggered by HTTP. A production version would move it to a queue with a scheduler.
 - No custom outbound headers or payload transformation yet.
-- Only the latest reply per event is rendered; earlier attempts live in the `attempts` table but have no UI.
+- Attempt history is readable on the event page and over the API, but there is no per-attempt filter or export.
 
 ## Roadmap
 
