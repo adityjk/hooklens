@@ -39,3 +39,12 @@ One entry per working session. What changed, why, and what is still risky.
 - Tests: 26 total now. New coverage proves the cap mid-stream, an empty body, a stream that errors, and the copy semantics of a manual replay.
 - Process note: three PRs merged today (#2 feature, #3 journal, #4 fix), each with a green local gate before merge.
 
+## 2026-12-11 — full attempt history
+
+- `listEvents()` now returns `attempts_history`, every attempt for an event ordered by `attempt_no`, and the event page renders the sequence instead of one reply.
+- Why: attempt 1 failing with a 503 body and attempt 2 succeeding is the whole story of a flaky receiver. Showing only the last 200 hid it, even though the rows were already in `attempts`.
+- One subquery, no schema change, no new dependency. `last_attempt` stays for API callers that already read it.
+- Tests: 27 in 7 files. New case seeds an event, fails it, makes it due, delivers it, then asserts the history is `[[1, 503, "down"], [2, 200, "{}"]]`.
+- Risk: no filter or export per attempt yet, and the page renders every attempt for up to 100 events, so a very noisy endpoint makes a long page.
+- Gate: `npm run ci` green. Merged as #6.
+
