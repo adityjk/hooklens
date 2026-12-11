@@ -80,19 +80,25 @@ export default async function EndpointPage({ params }: { params: Promise<{ id: s
                   <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed text-zinc-300">
                     {prettyBody(event.body)}
                   </pre>
-                  {event.last_attempt ? (
-                    <div className="mt-3 border-t border-white/5 pt-3 font-mono text-[11px] text-zinc-400">
-                      <div>
-                        reply {event.last_attempt.status_code ?? "—"} · {event.last_attempt.duration_ms ?? 0}ms
-                        {event.last_attempt.error ? (
-                          <span className="text-red-400"> · {event.last_attempt.error}</span>
-                        ) : null}
-                      </div>
-                      {event.last_attempt.response_body ? (
-                        <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all text-zinc-500">
-                          {event.last_attempt.response_body}
-                        </pre>
-                      ) : null}
+                  {event.attempts_history?.length ? (
+                    <div className="mt-3 space-y-2 border-t border-white/5 pt-3 font-mono text-[11px] text-zinc-400">
+                      <div className="text-zinc-500">attempts</div>
+                      {event.attempts_history.map((attempt) => (
+                        <div key={attempt.attempt_no}>
+                          <div>
+                            #{attempt.attempt_no} · {attempt.status_code ?? "—"} ·{" "}
+                            {attempt.duration_ms ?? 0}ms
+                            {attempt.error ? (
+                              <span className="text-red-400"> · {attempt.error}</span>
+                            ) : null}
+                          </div>
+                          {attempt.response_body ? (
+                            <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all text-zinc-500">
+                              {attempt.response_body}
+                            </pre>
+                          ) : null}
+                        </div>
+                      ))}
                     </div>
                   ) : null}
                 </div>
