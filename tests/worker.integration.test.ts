@@ -84,6 +84,19 @@ suite("runDueAttempts against postgres", () => {
     expect(attempt.response_body).toHaveLength(2048);
   });
 
+  it("keeps every attempt in order, not only the last", async () => {
+    const event = await seedEvent();
+    await runDueAttempts(sql, { fetchImpl: boom });
+    await sql`update events set next_attempt_at = now() where id = ${event.id}`;
+    await runDueAttempts(sql, { fetchImpl: ok });
+
+    const [listed] = (await listEvents(sql, endpointId, 50)).filter((e) => e.id === event.id);
+    expect(listed.attempts_history?.map((a) => [a.attempt_no, a.status_code, a.response_body])).toEqual([
+      [1, 503, "down"],
+      [2, 200, "{}"],
+    ]);
+  });
+
   it("buries the event once the last attempt fails", async () => {
     const event = await seedEvent();
     await sql`update events set attempts = ${MAX_ATTEMPTS - 1} where id = ${event.id}`;
