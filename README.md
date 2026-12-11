@@ -31,8 +31,11 @@ npm ci
 docker compose up -d db   # or: npm run db:dev  (embedded Postgres, no Docker daemon)
 npm run db:migrate
 npm run db:seed           # optional demo endpoint
-npm run dev               # http://localhost:3000
+WORKER_INTERVAL_MS=5000 npm run dev   # http://localhost:3000, retries deliver themselves
 ```
+
+`WORKER_TOKEN` (below) still guards the manual route; `WORKER_INTERVAL_MS` is what makes the pipeline
+run on its own. With the default (`0`) nothing is delivered unless you call `POST /api/worker/run`.
 
 Create an endpoint in the UI, then send it something:
 
@@ -68,20 +71,26 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 - **Raw body, not parsed JSON.** Verification must hash the bytes the sender signed, so the handler reads text first and stores it verbatim.
 - **No ORM.** One schema file, plain SQL, a 40-line migration runner. The queries are the documentation.
 - **The reply cap is enforced while reading, not after.** The worker reads the receiver's stream up to 2 KB and then cancels it; buffering the whole reply first would let one large or endless response stall the worker and hold it in memory.
+- **The worker can drive itself, off by default.** `src/instrumentation.ts` starts one `setInterval`
+  inside the Node server when `WORKER_INTERVAL_MS` is set (Next calls `register()` once per server
+  process). It skips a tick while the previous one is still running, so a slow receiver cannot stack
+  loops; the claim lease already makes overlapping workers safe. Default off means tests, builds and
+  `npm run ci` deliver nothing.
 - **Failed deliveries are not deleted.** They become `dead` with their attempt history, which is the only way to debug a webhook that "sometimes doesn't arrive".
 - **The receiver's reply is stored, capped at 2 KB.** Status code alone does not explain a `400`: the body does. The cap keeps a receiver returning a 5 MB error page from bloating the table.
 
 ## Tests and the local gate
 
 ```bash
-npm test        # 23 tests, 6 files (needs DATABASE_URL for the integration ones)
+npm test        # 29 tests, 8 files (needs DATABASE_URL for the integration ones)
 npm run ci      # the whole gate, exactly what must pass before a push
 ```
 
 Coverage is behavioural, not line-count theatre: signature verification and its replay window, the
 backoff curve and its jitter bounds, dedupe at the SQL unique index, the retry worker (failure,
 success, dead-letter, two workers on one event), and the ingest route called over HTTP (404/401/202/
-200-duplicate/413, idempotency key beating the body hash). Each of the ten mutations used to check
+200-duplicate/413, idempotency key beating the body hash), plus the scheduler guard (off unless
+`WORKER_INTERVAL_MS` is a positive number). Each of the ten mutations used to check
 this suite — removing the replay window, forcing `delivered` on failure, dropping the claim lease,
 and so on — makes at least one test fail.
 
@@ -93,7 +102,10 @@ lint → `tsc --noEmit` → tests → production build, and exits non-zero on th
 ## Known limits
 
 - Management routes are unauthenticated: this is a single-user local tool, not a multi-tenant SaaS. Auth and per-user endpoints are the next real step.
-- One worker loop, triggered by HTTP. A production version would move it to a queue with a scheduler.
+- One worker loop, in-process. The interval is a `setInterval` inside the web server, not a queue or
+  `pg_cron`: two instances both tick (safe — the claim lease keeps one delivery per event) but nothing
+  schedules ticks across restarts, and a busy web server shares the process with deliveries. A real
+  queue with a scheduler is the next step.
 - No custom outbound headers or payload transformation yet.
 - Attempt history is readable on the event page and over the API, but there is no per-attempt filter or export.
 
@@ -101,7 +113,7 @@ lint → `tsc --noEmit` → tests → production build, and exits non-zero on th
 
 - [ ] Sessions + per-user endpoints
 - [x] Response body capture (latest reply per event, capped at 2 KB)
-- [ ] Scheduled worker via `pg_cron` or a container sidecar
+- [x] Scheduled worker (in-process interval, `WORKER_INTERVAL_MS`)
 
 ## License
 
