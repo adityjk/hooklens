@@ -48,3 +48,12 @@ One entry per working session. What changed, why, and what is still risky.
 - Risk: no filter or export per attempt yet, and the page renders every attempt for up to 100 events, so a very noisy endpoint makes a long page.
 - Gate: `npm run ci` green. Merged as #6.
 
+
+## 2026-12-11 — the worker drives itself
+
+- `src/instrumentation.ts` starts one `setInterval` inside the Node server when `WORKER_INTERVAL_MS` is set, so a retry finally happens without a second terminal POSTing `/api/worker/run`. Off by default: tests, builds and the gate deliver nothing.
+- Why not `pg_cron` or a sidecar, as the roadmap said: both add a thing to install or supervise, and the claim lease already keeps two loops from double-delivering. One file, no dependency, no migration.
+- A tick is skipped while the previous one is still running (a receiver that ignores the 10s timeout would otherwise stack loops); the timer is `unref()`d so it never keeps the process alive on its own.
+- Tests: 29 in 8 files. The new one is the on/off guard — 0, unset, negative and garbage all mean off.
+- Verified by hand, not just by the test: `next start` with `WORKER_INTERVAL_MS=1000`, one signed ingest → 202, four seconds later `delivered` at attempt 1 with the 200 reply stored, and no worker log at all when the var is absent.
+- Risk: the scheduler lives in the web process. Nothing ticks across a restart, and a CPU-heavy server delays deliveries. A queue with a scheduler is still the honest next step. Merged as #8.
