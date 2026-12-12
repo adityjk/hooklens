@@ -57,3 +57,12 @@ One entry per working session. What changed, why, and what is still risky.
 - Tests: 29 in 8 files. The new one is the on/off guard — 0, unset, negative and garbage all mean off.
 - Verified by hand, not just by the test: `next start` with `WORKER_INTERVAL_MS=1000`, one signed ingest → 202, four seconds later `delivered` at attempt 1 with the 200 reply stored, and no worker log at all when the var is absent.
 - Risk: the scheduler lives in the web process. Nothing ticks across a restart, and a CPU-heavy server delays deliveries. A queue with a scheduler is still the honest next step. Merged as #8.
+
+## 2026-12-12 — password login (sessions)
+
+- `ADMIN_PASSWORD` now guards the dashboard and the management API: `/login` sets `expiry.hmac` (HMAC-SHA256 over the expiry, keyed by the password, 8h, HttpOnly, SameSite=Lax, Secure in production) and `src/proxy.ts` redirects pages or returns `401` for `/api/*`.
+- Why no session table: the expiry is inside what gets signed, so nothing is stored and no cleanup job exists, and changing the password invalidates every session. Web Crypto instead of `node:crypto` in the lib so the proxy can use the same verify; the login compare hashes both sides then uses `timingSafeEqual`.
+- Ingest stays public and `/api/worker/run` keeps its bearer token — a sender cannot log in, and the manual worker call is scripted.
+- Tests: 37 in 9 files, 8 new (round-trip, expired-but-genuine, foreign signature, edited expiry, malformed, no-password passthrough, proxy 401/307/pass).
+- Verified by hand: `next start` + `ADMIN_PASSWORD` → `/` 307 to `/login`, `/api/endpoints` 401, `/api/ingest/nope` still 404; in a browser, wrong password lands on `/login?error=1`, the right one on the dashboard, sign out returns to `/login`.
+- Risk: one shared password, no accounts — per-user endpoints remain the open roadmap item. Gate: `npm run ci` green. Merged as #10.
