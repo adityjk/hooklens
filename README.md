@@ -37,6 +37,10 @@ WORKER_INTERVAL_MS=5000 npm run dev   # http://localhost:3000, retries deliver t
 `WORKER_TOKEN` (below) still guards the manual route; `WORKER_INTERVAL_MS` is what makes the pipeline
 run on its own. With the default (`0`) nothing is delivered unless you call `POST /api/worker/run`.
 
+Set `ADMIN_PASSWORD` to put the dashboard and the management API behind a login (`/login`, signed
+HttpOnly cookie, 8 hours). Unset — the default — leaves everything open, which is what the tests and
+the gate rely on. `/api/ingest/:slug` and the bearer-token worker route never ask for it.
+
 Create an endpoint in the UI, then send it something:
 
 ```bash
@@ -62,6 +66,9 @@ Send the same body twice: the second call returns `200 { "duplicate": true }` an
 | `POST` | `/api/events/:id/replay` | Queue the stored payload again as a new event (`201`), `404` when the id is unknown |
 | `POST` | `/api/worker/run` | Deliver due retries. Requires `Authorization: Bearer $WORKER_TOKEN` |
 
+Every route above except ingest and the worker takes an `ADMIN_PASSWORD` session cookie when one is
+configured; without it they answer `401` (`{ "error": "unauthorized" }`).
+
 Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 of "t.body">`. Anything older than 300 seconds is rejected as a replay.
 
 ## Design decisions
@@ -78,11 +85,15 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
   `npm run ci` deliver nothing.
 - **Failed deliveries are not deleted.** They become `dead` with their attempt history, which is the only way to debug a webhook that "sometimes doesn't arrive".
 - **The receiver's reply is stored, capped at 2 KB.** Status code alone does not explain a `400`: the body does. The cap keeps a receiver returning a 5 MB error page from bloating the table.
+- **Sessions are one signed cookie, not a session table.** `ADMIN_PASSWORD` is the HMAC key for
+  `expiry.signature`; `crypto.subtle.verify` compares in constant time and the expiry is part of what
+  was signed, so a stolen cookie dies on its own and a password change invalidates every session. No
+  rows, no cleanup job, no dependency. Unset password = no login, which keeps the gate offline.
 
 ## Tests and the local gate
 
 ```bash
-npm test        # 29 tests, 8 files (needs DATABASE_URL for the integration ones)
+npm test        # 37 tests, 9 files (needs DATABASE_URL for the integration ones)
 npm run ci      # the whole gate, exactly what must pass before a push
 ```
 
@@ -90,7 +101,8 @@ Coverage is behavioural, not line-count theatre: signature verification and its 
 backoff curve and its jitter bounds, dedupe at the SQL unique index, the retry worker (failure,
 success, dead-letter, two workers on one event), and the ingest route called over HTTP (404/401/202/
 200-duplicate/413, idempotency key beating the body hash), plus the scheduler guard (off unless
-`WORKER_INTERVAL_MS` is a positive number). Each of the ten mutations used to check
+`WORKER_INTERVAL_MS` is a positive number) and the login cookie (expiry, forged signature, missing
+password, and the proxy's 401/redirect/allow branches). Each of the ten mutations used to check
 this suite — removing the replay window, forcing `delivered` on failure, dropping the claim lease,
 and so on — makes at least one test fail.
 
@@ -101,7 +113,9 @@ lint → `tsc --noEmit` → tests → production build, and exits non-zero on th
 
 ## Known limits
 
-- Management routes are unauthenticated: this is a single-user local tool, not a multi-tenant SaaS. Auth and per-user endpoints are the next real step.
+- Auth is one shared password (`ADMIN_PASSWORD`) and a stateless cookie: no accounts, no roles, and
+  no per-user endpoints. Anything that holds the cookie sees every endpoint. Unset password = open.
+  A real identity model is the next step.
 - One worker loop, in-process. The interval is a `setInterval` inside the web server, not a queue or
   `pg_cron`: two instances both tick (safe — the claim lease keeps one delivery per event) but nothing
   schedules ticks across restarts, and a busy web server shares the process with deliveries. A real
@@ -111,7 +125,8 @@ lint → `tsc --noEmit` → tests → production build, and exits non-zero on th
 
 ## Roadmap
 
-- [ ] Sessions + per-user endpoints
+- [ ] Per-user endpoints (accounts, scoped queries)
+- [x] Sessions (password login, signed `HttpOnly` cookie)
 - [x] Response body capture (latest reply per event, capped at 2 KB)
 - [x] Scheduled worker (in-process interval, `WORKER_INTERVAL_MS`)
 

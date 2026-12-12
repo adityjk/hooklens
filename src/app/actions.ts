@@ -1,11 +1,43 @@
 "use server";
 
+import { createHash, timingSafeEqual } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { createEndpoint, replayEvent } from "@/lib/events";
+import { SESSION_COOKIE, SESSION_TTL_MS, sessionValue } from "@/lib/session";
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,63}$/;
+
+const sha256 = (value: string) => createHash("sha256").update(value).digest();
+
+/** Hashes first so both sides are the same length, then compares in constant time. */
+function samePassword(given: string, expected: string) {
+  return timingSafeEqual(sha256(given), sha256(expected));
+}
+
+export async function loginAction(formData: FormData) {
+  const password = process.env.ADMIN_PASSWORD;
+  if (!password) redirect("/");
+
+  const given = String(formData.get("password") ?? "");
+  if (!samePassword(given, password)) redirect("/login?error=1");
+
+  (await cookies()).set(SESSION_COOKIE, await sessionValue(password), {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: SESSION_TTL_MS / 1000,
+  });
+  redirect("/");
+}
+
+export async function logoutAction() {
+  (await cookies()).delete(SESSION_COOKIE);
+  redirect("/login");
+}
 
 export async function createEndpointAction(formData: FormData) {
   const name = String(formData.get("name") ?? "").trim();

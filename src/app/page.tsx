@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { createEndpointAction } from "./actions";
+import { createEndpointAction, logoutAction } from "./actions";
 import { getDb } from "@/lib/db";
 import { listEndpoints } from "@/lib/events";
+import { authEnabled } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -23,12 +24,19 @@ export default async function Home({
             succeed or land in the dead-letter pile.
           </p>
         </div>
-        <a
-          href="https://github.com/adityjk/hooklens"
-          className="font-mono text-xs text-zinc-500 hover:text-teal-300"
-        >
-          source ↗
-        </a>
+        <div className="flex items-center gap-4">
+          <a
+            href="https://github.com/adityjk/hooklens"
+            className="font-mono text-xs text-zinc-500 hover:text-teal-300"
+          >
+            source ↗
+          </a>
+          {authEnabled() ? (
+            <form action={logoutAction}>
+              <button className="font-mono text-xs text-zinc-500 hover:text-teal-300">sign out</button>
+            </form>
+          ) : null}
+        </div>
       </header>
 
       {error ? (
