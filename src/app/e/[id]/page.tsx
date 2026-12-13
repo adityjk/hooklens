@@ -41,6 +41,12 @@ export default async function EndpointPage({ params }: { params: Promise<{ id: s
               <span className="text-zinc-600">no target url (inspect only)</span>
             )}
           </div>
+          {Object.keys(endpoint.outbound_headers ?? {}).length > 0 ? (
+            <div>
+              extra headers →{" "}
+              <span className="text-zinc-300">{Object.keys(endpoint.outbound_headers).join(", ")}</span>
+            </div>
+          ) : null}
         </dl>
       </header>
 

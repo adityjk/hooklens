@@ -126,4 +126,37 @@ suite("runDueAttempts against postgres", () => {
     expect(a.claimed + b.claimed).toBe(1);
     expect(calls).toBe(1);
   });
+
+  it("sends the endpoint's own headers with every attempt, over the sender's", async () => {
+    const target = `http://headers.test/${randomUUID()}`;
+    const { id } = await createEndpoint(sql, {
+      name: "headers test",
+      slug: `headers-${randomUUID().slice(0, 8)}`,
+      targetUrl: target,
+      headers: { "x-api-key": "key-from-endpoint", authorization: "Bearer t" },
+    });
+
+    await recordEvent(sql, {
+      endpointId: id,
+      rawBody: "{}",
+      headers: { "content-type": "application/json", "x-tenant": "inbound", "x-api-key": "from-sender" },
+      dedupeKey: randomUUID(),
+      signatureOk: null,
+      bodySha256: randomUUID(),
+    });
+
+    let sent: Record<string, string> = {};
+    await runDueAttempts(sql, {
+      fetchImpl: async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === target) sent = init?.headers as Record<string, string>;
+        return new Response("{}", { status: 200 });
+      },
+    });
+
+    expect(sent["x-api-key"]).toBe("key-from-endpoint");
+    expect(sent.authorization).toBe("Bearer t");
+    expect(sent["x-tenant"]).toBe("inbound");
+
+    await sql`delete from endpoints where id = ${id}`;
+  });
 });

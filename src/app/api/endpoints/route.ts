@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { createEndpoint, listEndpoints } from "@/lib/events";
+import { cleanHeaders } from "@/lib/outbound";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,7 @@ export async function POST(request: Request) {
     slug: body.slug,
     secret: typeof body.secret === "string" && body.secret ? body.secret : null,
     targetUrl: typeof body.targetUrl === "string" && body.targetUrl ? body.targetUrl : null,
+    headers: cleanHeaders(body.headers),
   });
   return NextResponse.json({ endpoint }, { status: 201 });
 }

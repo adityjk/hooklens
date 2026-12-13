@@ -6,6 +6,7 @@ export type Endpoint = {
   name: string;
   secret: string | null;
   target_url: string | null;
+  outbound_headers: Record<string, string>;
   active: boolean;
   created_at: string;
 };
@@ -60,15 +61,20 @@ export async function getEndpointBySlug(sql: Sql, slug: string) {
 
 export async function createEndpoint(
   sql: Sql,
-  input: { name: string; slug: string; secret?: string | null; targetUrl?: string | null },
+  input: {
+    name: string;
+    slug: string;
+    secret?: string | null;
+    targetUrl?: string | null;
+    headers?: Record<string, string>;
+  },
 ) {
   const [row] = await sql<Endpoint[]>`
-    insert into endpoints ${sql({
-      name: input.name,
-      slug: input.slug,
-      secret: input.secret ?? null,
-      target_url: input.targetUrl ?? null,
-    })}
+    insert into endpoints (name, slug, secret, target_url, outbound_headers)
+    values (
+      ${input.name}, ${input.slug}, ${input.secret ?? null}, ${input.targetUrl ?? null},
+      ${sql.json(input.headers ?? {})}
+    )
     returning *
   `;
   return row;
