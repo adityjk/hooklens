@@ -6,6 +6,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { createEndpoint, replayEvent } from "@/lib/events";
+import { cleanHeaders, parseHeaderLines } from "@/lib/outbound";
 import { SESSION_COOKIE, SESSION_TTL_MS, sessionValue } from "@/lib/session";
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,63}$/;
@@ -44,6 +45,7 @@ export async function createEndpointAction(formData: FormData) {
   const slug = String(formData.get("slug") ?? "").trim().toLowerCase();
   const secret = String(formData.get("secret") ?? "").trim();
   const targetUrl = String(formData.get("targetUrl") ?? "").trim();
+  const headers = cleanHeaders(parseHeaderLines(String(formData.get("headers") ?? "")));
 
   if (!name || !SLUG.test(slug)) redirect("/?error=invalid-input");
 
@@ -52,6 +54,7 @@ export async function createEndpointAction(formData: FormData) {
     slug,
     secret: secret || null,
     targetUrl: targetUrl || null,
+    headers,
   });
   revalidatePath("/");
   redirect(`/e/${endpoint.id}`);

@@ -112,6 +112,12 @@ export default async function Home({
             placeholder="https://example.com/webhook (optional)"
             className="w-full rounded border border-white/10 bg-black/40 px-3 py-2 font-mono text-sm outline-none focus:border-teal-400/60"
           />
+          <textarea
+            name="headers"
+            rows={2}
+            placeholder={"X-Api-Key: abc123 (one per line, optional)"}
+            className="w-full rounded border border-white/10 bg-black/40 px-3 py-2 font-mono text-sm outline-none focus:border-teal-400/60"
+          />
           <button
             type="submit"
             className="w-full rounded bg-teal-400/90 px-3 py-2 font-mono text-sm text-black hover:bg-teal-300"
@@ -119,7 +125,8 @@ export default async function Home({
             create
           </button>
           <p className="text-[11px] leading-relaxed text-zinc-500">
-            A secret turns on HMAC verification. A target URL turns on retrying delivery.
+            A secret turns on HMAC verification. A target URL turns on retrying delivery; extra
+            headers are sent with each attempt.
           </p>
         </form>
       </section>

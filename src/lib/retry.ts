@@ -89,8 +89,15 @@ export async function runDueAttempts(
   const summary = { claimed: 0, delivered: 0, retried: 0, dead: 0 };
 
   const claimed = await sql.begin(async (tx) => {
-    const rows = await tx<{ id: string; attempts: number; target_url: string; headers: Record<string, string>; body: string }[]>`
-      select ev.id, ev.attempts, ep.target_url, ev.headers, ev.body
+    const rows = await tx<{
+      id: string;
+      attempts: number;
+      target_url: string;
+      headers: Record<string, string>;
+      outbound_headers: Record<string, string>;
+      body: string;
+    }[]>`
+      select ev.id, ev.attempts, ep.target_url, ep.outbound_headers, ev.headers, ev.body
       from events ev
       join endpoints ep on ep.id = ev.endpoint_id
       where ev.status = 'pending'
@@ -117,9 +124,12 @@ export async function runDueAttempts(
 
   for (const row of claimed) {
     const attempt = row.attempts + 1;
-    const result = await deliver(row.target_url, { headers: row.headers, body: row.body }, {
-      fetchImpl: options.fetchImpl,
-    });
+    const result = await deliver(
+      row.target_url,
+      // Endpoint headers win: they are the operator's, the rest are the sender's request headers.
+      { headers: { ...row.headers, ...row.outbound_headers }, body: row.body },
+      { fetchImpl: options.fetchImpl },
+    );
 
     await sql.begin(async (tx) => {
       await tx`
