@@ -66,3 +66,11 @@ One entry per working session. What changed, why, and what is still risky.
 - Tests: 37 in 9 files, 8 new (round-trip, expired-but-genuine, foreign signature, edited expiry, malformed, no-password passthrough, proxy 401/307/pass).
 - Verified by hand: `next start` + `ADMIN_PASSWORD` → `/` 307 to `/login`, `/api/endpoints` 401, `/api/ingest/nope` still 404; in a browser, wrong password lands on `/login?error=1`, the right one on the dashboard, sign out returns to `/login`.
 - Risk: one shared password, no accounts — per-user endpoints remain the open roadmap item. Gate: `npm run ci` green. Merged as #10.
+
+## 2026-12-13 — custom outbound headers
+
+- Endpoints now store `outbound_headers` (migration 004, `jsonb default '{}'`) and every delivery sends the sender's request headers merged with them, endpoint winning. Set at creation from a `Name: value` textarea or a `headers` object on `POST /api/endpoints`.
+- Why: the only unchecked roadmap item left is per-user accounts — a real identity model (accounts, hashed passwords, an owner column on every query, session format change), which is a multi-session program, not a daily diff. Custom outbound headers was the honest small item from Known limits, and without it Hooklens can only deliver to receivers that accept an unsigned forward of the sender's headers.
+- Validation lives in `src/lib/outbound.ts` before anything reaches `fetch`: bad names, CRLF values, the fetch-controlled headers and a 20-header cap are dropped. A rejected header would otherwise surface as a delivery error and read like a dead receiver.
+- Tests: 43 in 10 files — 5 unit cases on the validator/parser, one worker integration case proving the endpoint's `x-api-key` beats the sender's while an untouched sender header still arrives.
+- Risk: headers cannot be edited after creation (no endpoint edit route exists at all), values are stored in plain text in `endpoints`, and the sender's headers are still forwarded wholesale — pre-existing behaviour, now documented in Known limits. Gate: `npm run ci` green, merged as #12.
