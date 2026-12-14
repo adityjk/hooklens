@@ -80,6 +80,23 @@ export async function createEndpoint(
   return row;
 }
 
+/** Replaces the delivery settings in one statement; name, slug and secret stay as they were created. */
+export async function updateEndpoint(
+  sql: Sql,
+  id: string,
+  input: { targetUrl: string | null; headers: Record<string, string>; active: boolean },
+) {
+  const [row] = await sql<Endpoint[]>`
+    update endpoints
+    set target_url = ${input.targetUrl},
+        outbound_headers = ${sql.json(input.headers)},
+        active = ${input.active}
+    where id = ${id}
+    returning *
+  `;
+  return row ?? null;
+}
+
 /** Events plus the delivery attempts, newest reply first, which is what anyone debugging a hook reads. */
 export async function listEvents(sql: Sql, endpointId: string, limit = 50) {
   return sql<EventRow[]>`

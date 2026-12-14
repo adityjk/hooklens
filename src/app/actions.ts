@@ -5,8 +5,8 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
-import { createEndpoint, replayEvent } from "@/lib/events";
-import { cleanHeaders, parseHeaderLines } from "@/lib/outbound";
+import { createEndpoint, replayEvent, updateEndpoint } from "@/lib/events";
+import { cleanHeaders, cleanTargetUrl, parseHeaderLines } from "@/lib/outbound";
 import { SESSION_COOKIE, SESSION_TTL_MS, sessionValue } from "@/lib/session";
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,63}$/;
@@ -58,6 +58,23 @@ export async function createEndpointAction(formData: FormData) {
   });
   revalidatePath("/");
   redirect(`/e/${endpoint.id}`);
+}
+
+export async function updateEndpointAction(formData: FormData) {
+  const endpointId = String(formData.get("endpointId") ?? "");
+  const rawTarget = String(formData.get("targetUrl") ?? "").trim();
+  const targetUrl = rawTarget ? cleanTargetUrl(rawTarget) : null;
+  if (!endpointId || (rawTarget && !targetUrl)) redirect(`/e/${endpointId}?error=bad-target`);
+
+  const endpoint = await updateEndpoint(getDb(), endpointId, {
+    targetUrl,
+    headers: cleanHeaders(parseHeaderLines(String(formData.get("headers") ?? ""))),
+    active: formData.get("active") === "on",
+  });
+  if (!endpoint) redirect("/");
+
+  revalidatePath(`/e/${endpointId}`);
+  redirect(`/e/${endpointId}`);
 }
 
 export async function replayEventAction(formData: FormData) {

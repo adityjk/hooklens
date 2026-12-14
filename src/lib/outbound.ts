@@ -22,6 +22,13 @@ export function cleanHeaders(input: unknown): Record<string, string> {
   return out;
 }
 
+/** Only http(s) reaches `fetch`; anything else throws at delivery time and reads as a dead receiver. */
+export function cleanTargetUrl(input: unknown): string | null {
+  if (typeof input !== "string") return null;
+  const value = input.trim();
+  return /^https?:\/\/\S+$/i.test(value) ? value : null;
+}
+
 /** One `Name: value` per line, as the endpoint form's textarea collects it. */
 export function parseHeaderLines(text: string): Record<string, string> {
   const out: Record<string, string> = {};
