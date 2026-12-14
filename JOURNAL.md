@@ -74,3 +74,12 @@ One entry per working session. What changed, why, and what is still risky.
 - Validation lives in `src/lib/outbound.ts` before anything reaches `fetch`: bad names, CRLF values, the fetch-controlled headers and a 20-header cap are dropped. A rejected header would otherwise surface as a delivery error and read like a dead receiver.
 - Tests: 43 in 10 files — 5 unit cases on the validator/parser, one worker integration case proving the endpoint's `x-api-key` beats the sender's while an untouched sender header still arrives.
 - Risk: headers cannot be edited after creation (no endpoint edit route exists at all), values are stored in plain text in `endpoints`, and the sender's headers are still forwarded wholesale — pre-existing behaviour, now documented in Known limits. Gate: `npm run ci` green, merged as #12.
+
+## 2026-12-14 — edit an endpoint (target, headers, pause)
+
+- `PUT /api/endpoints/:id` replaces `target_url`, `outbound_headers` and `active` in one statement; the endpoint page has a collapsed form for the same three fields and both the detail page and the dashboard mark a paused endpoint.
+- Why: `active` was unreachable — ingest already rejected inactive endpoints, but nothing could ever set the flag — and a typo in the target URL or a wrong header meant recreating the endpoint and losing its event history. The only unchecked roadmap item, per-user accounts, is still a multi-session program (accounts, hashed passwords, an owner column on every query, a session format change), not a daily diff.
+- `cleanTargetUrl()` now guards both create and update: `ftp://…` used to be stored and then throw inside `fetch`, which reads as a dead receiver instead of a bad input.
+- Tests: 48 in 11 files. New file covers the full replace keeping name/slug/secret, an `ftp:` target refused without touching the row, a pause that 404s senders while the queued event stays unclaimed, a cleared target, and an unknown id.
+- Test runner: `fileParallelism: false`. Every worker call claims *all* due events in the one shared database, so parallel files stole each other's rows; the new file turned that from "usually works" into a deterministic failure. Serial files cost about a second.
+- Risk: pausing holds retries indefinitely (nothing expires them), name/slug/secret stay immutable, and the form renders header values into the page — they are plain text in `endpoints` anyway, behind the session cookie. Gate: `npm run ci` green twice, merged as #14.
