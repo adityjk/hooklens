@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { createEndpoint, listEndpoints } from "@/lib/events";
-import { cleanHeaders } from "@/lib/outbound";
+import { cleanHeaders, cleanTargetUrl } from "@/lib/outbound";
 
 export const dynamic = "force-dynamic";
 
@@ -19,12 +19,16 @@ export async function POST(request: Request) {
   if (!SLUG.test(body.slug)) {
     return NextResponse.json({ error: "slug must be 2-64 chars of a-z, 0-9 and -" }, { status: 400 });
   }
+  const targetUrl = body.targetUrl ? cleanTargetUrl(body.targetUrl) : null;
+  if (body.targetUrl && !targetUrl) {
+    return NextResponse.json({ error: "targetUrl must be an http(s) url or null" }, { status: 400 });
+  }
 
   const endpoint = await createEndpoint(getDb(), {
     name: body.name.slice(0, 120),
     slug: body.slug,
     secret: typeof body.secret === "string" && body.secret ? body.secret : null,
-    targetUrl: typeof body.targetUrl === "string" && body.targetUrl ? body.targetUrl : null,
+    targetUrl,
     headers: cleanHeaders(body.headers),
   });
   return NextResponse.json({ endpoint }, { status: 201 });

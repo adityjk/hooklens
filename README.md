@@ -62,6 +62,7 @@ Send the same body twice: the second call returns `200 { "duplicate": true }` an
 | `POST` | `/api/ingest/:slug` | Ingest one event. `202` created, `200` duplicate, `401` bad signature, `404` unknown/inactive endpoint, `413` over 1 MB |
 | `GET` | `/api/endpoints` | List endpoints with event and pending counts |
 | `POST` | `/api/endpoints` | Create an endpoint (`name`, `slug`, optional `secret`, `targetUrl`, `headers` object) |
+| `PUT` | `/api/endpoints/:id` | Replace `targetUrl`, `headers` and `active` (full replace; `null` target = inspect only, `active: false` pauses) |
 | `GET` | `/api/endpoints/:id/events?limit=50` | Recent events for one endpoint, each with `last_attempt` and the full `attempts_history` ordered by attempt number |
 | `POST` | `/api/events/:id/replay` | Queue the stored payload again as a new event (`201`), `404` when the id is unknown |
 | `POST` | `/api/worker/run` | Deliver due retries. Requires `Authorization: Bearer $WORKER_TOKEN` |
@@ -98,7 +99,7 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 ## Tests and the local gate
 
 ```bash
-npm test        # 43 tests, 10 files (needs DATABASE_URL for the integration ones)
+npm test        # 48 tests, 11 files (needs DATABASE_URL for the integration ones)
 npm run ci      # the whole gate, exactly what must pass before a push
 ```
 
@@ -107,8 +108,10 @@ backoff curve and its jitter bounds, dedupe at the SQL unique index, the retry w
 success, dead-letter, two workers on one event), and the ingest route called over HTTP (404/401/202/
 200-duplicate/413, idempotency key beating the body hash), plus the scheduler guard (off unless
 `WORKER_INTERVAL_MS` is a positive number), the outbound-header validator (reserved names and CRLF
-values dropped, the 20-header cap) and the endpoint-over-sender header merge, and the login cookie
-(expiry, forged signature, missing password, and the proxy's 401/redirect/allow branches). Each of the ten mutations used to check
+values dropped, the 20-header cap) and the endpoint-over-sender header merge, the login cookie
+(expiry, forged signature, missing password, and the proxy's 401/redirect/allow branches), and the
+endpoint edit route (a full replace keeps name/slug/secret, an `ftp:` target is refused without
+changing the row, and a paused endpoint 404s senders while its due event stays unclaimed). Each of the ten mutations used to check
 this suite — removing the replay window, forcing `delivered` on failure, dropping the claim lease,
 and so on — makes at least one test fail.
 
@@ -126,8 +129,11 @@ lint → `tsc --noEmit` → tests → production build, and exits non-zero on th
   `pg_cron`: two instances both tick (safe — the claim lease keeps one delivery per event) but nothing
   schedules ticks across restarts, and a busy web server shares the process with deliveries. A real
   queue with a scheduler is the next step.
-- Extra outbound headers are static per endpoint and set at creation: there is no edit form and
-  no payload transformation — the stored body is forwarded verbatim.
+- Extra headers, the target URL and the pause flag are editable from the endpoint page (one `PUT`,
+  full replace): name, slug and signing secret are fixed at creation, so rotating a secret means
+  creating a new endpoint. A paused endpoint answers senders with `404` and its pending retries wait
+  until it is resumed — the worker's claim already filters on `endpoints.active`. There is no
+  payload transformation: the stored body is forwarded verbatim.
 - The sender's own request headers are still forwarded (`x-idempotency-key`, `user-agent` and all);
   only the ones you set on the endpoint override them.
 - Attempt history is readable on the event page and over the API, but there is no per-attempt filter or export.
@@ -139,6 +145,7 @@ lint → `tsc --noEmit` → tests → production build, and exits non-zero on th
 - [x] Sessions (password login, signed `HttpOnly` cookie)
 - [x] Response body capture (latest reply per event, capped at 2 KB)
 - [x] Scheduled worker (in-process interval, `WORKER_INTERVAL_MS`)
+- [x] Edit an endpoint (target URL, headers, pause)
 
 ## License
 

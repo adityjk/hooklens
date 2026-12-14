@@ -64,7 +64,14 @@ export default async function Home({
                     className="flex items-center justify-between gap-4 px-4 py-3 hover:bg-white/[0.03]"
                   >
                     <span>
-                      <span className="block text-sm text-zinc-100">{endpoint.name}</span>
+                      <span className="block text-sm text-zinc-100">
+                        {endpoint.name}
+                        {endpoint.active ? null : (
+                          <span className="ml-2 font-mono text-[10px] uppercase tracking-wide text-zinc-500">
+                            paused
+                          </span>
+                        )}
+                      </span>
                       <span className="font-mono text-xs text-zinc-500">/{endpoint.slug}</span>
                     </span>
                     <span className="text-right font-mono text-xs text-zinc-400">

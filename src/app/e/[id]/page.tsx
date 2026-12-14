@@ -2,12 +2,19 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { getEndpoint, listEvents } from "@/lib/events";
-import { replayEventAction } from "@/app/actions";
+import { replayEventAction, updateEndpointAction } from "@/app/actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function EndpointPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EndpointPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string }>;
+}) {
   const { id } = await params;
+  const { error } = await searchParams;
   const sql = getDb();
   const endpoint = await getEndpoint(sql, id);
   if (!endpoint) notFound();
@@ -20,7 +27,14 @@ export default async function EndpointPage({ params }: { params: Promise<{ id: s
       </Link>
 
       <header className="mt-4 mb-8">
-        <h1 className="text-xl text-white">{endpoint.name}</h1>
+        <h1 className="text-xl text-white">
+          {endpoint.name}
+          {endpoint.active ? null : (
+            <span className="ml-2 rounded border border-zinc-500/40 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide text-zinc-400">
+              paused
+            </span>
+          )}
+        </h1>
         <dl className="mt-3 space-y-1 font-mono text-xs text-zinc-500">
           <div>
             ingest → <span className="text-teal-300">POST /api/ingest/{endpoint.slug}</span>
@@ -49,6 +63,49 @@ export default async function EndpointPage({ params }: { params: Promise<{ id: s
           ) : null}
         </dl>
       </header>
+
+      {error === "bad-target" ? (
+        <p className="mb-6 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 font-mono text-xs text-red-300">
+          target url must start with http:// or https:// — leave it empty to inspect only
+        </p>
+      ) : null}
+
+      <details className="mb-8 rounded-md border border-white/10 bg-white/[0.02]">
+        <summary className="cursor-pointer px-4 py-3 font-mono text-xs uppercase tracking-widest text-zinc-500">
+          edit endpoint
+        </summary>
+        <form action={updateEndpointAction} className="space-y-3 border-t border-white/5 px-4 py-4">
+          <input type="hidden" name="endpointId" value={endpoint.id} />
+          <input
+            name="targetUrl"
+            type="url"
+            defaultValue={endpoint.target_url ?? ""}
+            placeholder="https://example.com/webhook (empty = inspect only)"
+            className="w-full rounded border border-white/10 bg-black/40 px-3 py-2 font-mono text-sm outline-none focus:border-teal-400/60"
+          />
+          <textarea
+            name="headers"
+            rows={3}
+            defaultValue={headerLines(endpoint.outbound_headers)}
+            placeholder="X-Api-Key: *** (one per line, empty = none)"
+            className="w-full rounded border border-white/10 bg-black/40 px-3 py-2 font-mono text-sm outline-none focus:border-teal-400/60"
+          />
+          <label className="flex items-center gap-2 font-mono text-xs text-zinc-400">
+            <input type="checkbox" name="active" defaultChecked={endpoint.active} />
+            accept new deliveries and retries
+          </label>
+          <button
+            type="submit"
+            className="rounded bg-teal-400/90 px-3 py-2 font-mono text-sm text-black hover:bg-teal-300"
+          >
+            save
+          </button>
+          <p className="text-[11px] leading-relaxed text-zinc-500">
+            Saving replaces the target and the extra headers; slug and signing secret cannot change.
+            A paused endpoint answers senders with 404 and holds pending retries until it is resumed.
+          </p>
+        </form>
+      </details>
 
       <h2 className="mb-3 font-mono text-xs uppercase tracking-widest text-zinc-500">events</h2>
       {events.length === 0 ? (
@@ -115,6 +172,10 @@ export default async function EndpointPage({ params }: { params: Promise<{ id: s
       )}
     </main>
   );
+}
+
+function headerLines(headers: Record<string, string>) {
+  return Object.entries(headers ?? {}).map(([name, value]) => `${name}: ${value}`).join("\n");
 }
 
 function prettyBody(body: string) {
