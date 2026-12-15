@@ -5,6 +5,7 @@ import { PUT } from "@/app/api/endpoints/[id]/route";
 import { POST as ingest } from "@/app/api/ingest/[slug]/route";
 import { createEndpoint, recordEvent } from "@/lib/events";
 import { runDueAttempts } from "@/lib/retry";
+import { SIGNATURE_HEADER, signPayload } from "@/lib/signature";
 
 const url = process.env.DATABASE_URL;
 const suite = url ? describe : describe.skip;
@@ -43,11 +44,11 @@ suite("PUT /api/endpoints/:id", () => {
     );
   }
 
-  function sender(body: string) {
+  function sender(body: string, headers: Record<string, string> = {}) {
     return ingest(
       new Request(`http://localhost/api/ingest/${slug}`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...headers },
         body,
       }),
       { params: Promise.resolve({ slug }) },
@@ -117,5 +118,31 @@ suite("PUT /api/endpoints/:id", () => {
   it("404s an unknown id", async () => {
     const response = await put({ targetUrl: null, headers: {} }, randomUUID());
     expect(response.status).toBe(404);
+  });
+
+  it("rotates the signing secret in place: old signature 401, new signature 202", async () => {
+    const body = JSON.stringify({ id: randomUUID() });
+    const ts = Math.floor(Date.now() / 1000);
+    const signed = (secret: string) => ({ [SIGNATURE_HEADER]: `t=${ts},v1=${signPayload(secret, ts, body)}` });
+
+    expect((await put({ targetUrl: null, headers: {}, secret: "whsec_rotated" })).status).toBe(200);
+
+    expect((await sender(body, signed(SECRET))).status).toBe(401);
+    expect((await sender(body, signed("whsec_rotated"))).status).toBe(202);
+  });
+
+  it("rejects a non-string secret and changes nothing", async () => {
+    const response = await put({ targetUrl: null, headers: {}, secret: 42 });
+    expect(response.status).toBe(400);
+
+    const [row] = await sql`select secret from endpoints where id = ${id}`;
+    expect(row.secret).toBe("whsec_rotated");
+  });
+
+  it("clears the secret with null so unsigned senders are accepted", async () => {
+    const response = await put({ targetUrl: null, headers: {}, secret: null });
+    expect(response.status).toBe(200);
+    expect((await response.json()).endpoint.secret).toBeNull();
+    expect((await sender('{"unsigned":true}')).status).toBe(202);
   });
 });

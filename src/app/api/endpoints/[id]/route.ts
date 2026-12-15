@@ -7,7 +7,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * Replaces target url, outbound headers and the active flag — a full replace, so
- * send the current values back. Name, slug and secret are fixed at creation.
+ * send the current values back. Name and slug are fixed at creation; an optional
+ * `secret` rotates the signing secret, `null` clears it, omitted keeps it.
  */
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -21,10 +22,16 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     return NextResponse.json({ error: "targetUrl must be an http(s) url or null" }, { status: 400 });
   }
 
+  if (body.secret !== undefined && body.secret !== null && typeof body.secret !== "string") {
+    return NextResponse.json({ error: "secret must be a string or null" }, { status: 400 });
+  }
+  const secret = body.secret === undefined ? undefined : typeof body.secret === "string" ? body.secret.trim() || null : null;
+
   const endpoint = await updateEndpoint(getDb(), id, {
     targetUrl,
     headers: cleanHeaders(body.headers),
     active: body.active !== false,
+    secret,
   });
   if (!endpoint) return NextResponse.json({ error: "not found" }, { status: 404 });
   return NextResponse.json({ endpoint });

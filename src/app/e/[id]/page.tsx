@@ -90,6 +90,13 @@ export default async function EndpointPage({
             placeholder="X-Api-Key: *** (one per line, empty = none)"
             className="w-full rounded border border-white/10 bg-black/40 px-3 py-2 font-mono text-sm outline-none focus:border-teal-400/60"
           />
+          <input
+            name="secret"
+            type="password"
+            autoComplete="new-password"
+            placeholder="new signing secret (blank = keep current)"
+            className="w-full rounded border border-white/10 bg-black/40 px-3 py-2 font-mono text-sm outline-none focus:border-teal-400/60"
+          />
           <label className="flex items-center gap-2 font-mono text-xs text-zinc-400">
             <input type="checkbox" name="active" defaultChecked={endpoint.active} />
             accept new deliveries and retries
@@ -101,8 +108,9 @@ export default async function EndpointPage({
             save
           </button>
           <p className="text-[11px] leading-relaxed text-zinc-500">
-            Saving replaces the target and the extra headers; slug and signing secret cannot change.
-            A paused endpoint answers senders with 404 and holds pending retries until it is resumed.
+            Saving replaces the target and the extra headers; a new secret replaces the signing secret
+            (blank keeps it). The slug cannot change. A paused endpoint answers senders with 404 and
+            holds pending retries until it is resumed.
           </p>
         </form>
       </details>
