@@ -83,3 +83,11 @@ One entry per working session. What changed, why, and what is still risky.
 - Tests: 48 in 11 files. New file covers the full replace keeping name/slug/secret, an `ftp:` target refused without touching the row, a pause that 404s senders while the queued event stays unclaimed, a cleared target, and an unknown id.
 - Test runner: `fileParallelism: false`. Every worker call claims *all* due events in the one shared database, so parallel files stole each other's rows; the new file turned that from "usually works" into a deterministic failure. Serial files cost about a second.
 - Risk: pausing holds retries indefinitely (nothing expires them), name/slug/secret stay immutable, and the form renders header values into the page — they are plain text in `endpoints` anyway, behind the session cookie. Gate: `npm run ci` green twice, merged as #14.
+
+## 2026-12-15 — rotate the signing secret
+
+- `PUT /api/endpoints/:id` takes an optional `secret`: a string rotates the signing secret, `null` clears it, omitted keeps it. The endpoint page's edit form has a password field for the same (blank = keep).
+- Why: Known limits said the secret was fixed at creation, so a leaked secret meant creating a new endpoint and losing its event history. The only unchecked roadmap item, per-user accounts, is still a multi-session program, not a daily diff.
+- `updateEndpoint()` writes `secret = secret` in SQL when the field is omitted, so existing full-replace callers stay compatible; a non-string secret is a 400 that leaves the row untouched.
+- Tests: 51 in 11 files. New cases: old secret 401s while the new one 202s after rotation, non-string secret refused without changing the row, `null` clears so unsigned senders get 202.
+- Risk: no grace window — the sender must switch to the new secret immediately after rotating; clearing the secret makes the endpoint accept unsigned deliveries. Gate: `npm run ci` green, merged as #16.
