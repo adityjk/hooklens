@@ -66,10 +66,13 @@ export async function updateEndpointAction(formData: FormData) {
   const targetUrl = rawTarget ? cleanTargetUrl(rawTarget) : null;
   if (!endpointId || (rawTarget && !targetUrl)) redirect(`/e/${endpointId}?error=bad-target`);
 
+  const secret = String(formData.get("secret") ?? "").trim();
+
   const endpoint = await updateEndpoint(getDb(), endpointId, {
     targetUrl,
     headers: cleanHeaders(parseHeaderLines(String(formData.get("headers") ?? ""))),
     active: formData.get("active") === "on",
+    secret: secret || undefined,
   });
   if (!endpoint) redirect("/");
 

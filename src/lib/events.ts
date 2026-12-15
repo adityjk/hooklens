@@ -80,17 +80,21 @@ export async function createEndpoint(
   return row;
 }
 
-/** Replaces the delivery settings in one statement; name, slug and secret stay as they were created. */
+/**
+ * Replaces the delivery settings in one statement; name and slug stay as they were created.
+ * `secret` omitted keeps the current signing secret, `null` clears it.
+ */
 export async function updateEndpoint(
   sql: Sql,
   id: string,
-  input: { targetUrl: string | null; headers: Record<string, string>; active: boolean },
+  input: { targetUrl: string | null; headers: Record<string, string>; active: boolean; secret?: string | null },
 ) {
   const [row] = await sql<Endpoint[]>`
     update endpoints
     set target_url = ${input.targetUrl},
         outbound_headers = ${sql.json(input.headers)},
-        active = ${input.active}
+        active = ${input.active},
+        secret = ${input.secret === undefined ? sql`secret` : input.secret}
     where id = ${id}
     returning *
   `;
