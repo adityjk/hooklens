@@ -91,3 +91,11 @@ One entry per working session. What changed, why, and what is still risky.
 - `updateEndpoint()` writes `secret = secret` in SQL when the field is omitted, so existing full-replace callers stay compatible; a non-string secret is a 400 that leaves the row untouched.
 - Tests: 51 in 11 files. New cases: old secret 401s while the new one 202s after rotation, non-string secret refused without changing the row, `null` clears so unsigned senders get 202.
 - Risk: no grace window — the sender must switch to the new secret immediately after rotating; clearing the secret makes the endpoint accept unsigned deliveries. Gate: `npm run ci` green, merged as #16.
+
+## 2026-12-16 — grace window for a rotated secret
+
+- Rotating a secret now keeps the old one verifiable for 24 hours: migration 005 adds `previous_secret` and `previous_secret_expires_at`, `updateEndpoint()` moves the current secret into `previous_secret` with `now() + interval '24 hours'` in the same UPDATE, and ingest falls back to it only when the active secret gives `invalid` and the expiry is still in the future.
+- Why: yesterday's risk line — a sender had to switch at the exact moment of the PUT. The only unchecked roadmap item, per-user accounts, is still a multi-session program, not a daily diff.
+- One grace slot only: a second rotation within the day retires the first secret immediately. Documented in Design decisions and Known limits.
+- Tests: 52 in 11 files. Rotation now asserts old and new signatures both 202 and `previous_secret` holds the old value; a new case pushes the expiry into the past and asserts the old signature 401s. Non-string secret and `null`-clears cases unchanged.
+- Risk: the previous secret is returned in the endpoint JSON (as `secret` already is, behind the session cookie); two rotations in a day invalidate the first secret at once. Gate: `npm run ci` green, merged as #18.
