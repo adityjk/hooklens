@@ -109,8 +109,8 @@ export default async function EndpointPage({
           </button>
           <p className="text-[11px] leading-relaxed text-zinc-500">
             Saving replaces the target and the extra headers; a new secret replaces the signing secret
-            (blank keeps it). The slug cannot change. A paused endpoint answers senders with 404 and
-            holds pending retries until it is resumed.
+            (blank keeps it) and the old one keeps verifying for 24 hours. The slug cannot change. A
+            paused endpoint answers senders with 404 and holds pending retries until it is resumed.
           </p>
         </form>
       </details>
