@@ -120,15 +120,29 @@ suite("PUT /api/endpoints/:id", () => {
     expect(response.status).toBe(404);
   });
 
-  it("rotates the signing secret in place: old signature 401, new signature 202", async () => {
+  it("rotates the signing secret in place: new signature 202, old one still verifies inside the grace", async () => {
+    const ts = Math.floor(Date.now() / 1000);
+    const signed = (secret: string, body: string) => ({
+      [SIGNATURE_HEADER]: `t=${ts},v1=${signPayload(secret, ts, body)}`,
+    });
+    const oldBody = JSON.stringify({ id: randomUUID() });
+    const newBody = JSON.stringify({ id: randomUUID() });
+
+    const response = await put({ targetUrl: null, headers: {}, secret: "whsec_rotated" });
+    expect(response.status).toBe(200);
+    expect((await response.json()).endpoint.previous_secret).toBe(SECRET);
+
+    expect((await sender(oldBody, signed(SECRET, oldBody))).status).toBe(202);
+    expect((await sender(newBody, signed("whsec_rotated", newBody))).status).toBe(202);
+  });
+
+  it("rejects the previous secret once the 24h grace has expired", async () => {
+    await sql`update endpoints set previous_secret_expires_at = now() - interval '1 second' where id = ${id}`;
+
     const body = JSON.stringify({ id: randomUUID() });
     const ts = Math.floor(Date.now() / 1000);
-    const signed = (secret: string) => ({ [SIGNATURE_HEADER]: `t=${ts},v1=${signPayload(secret, ts, body)}` });
-
-    expect((await put({ targetUrl: null, headers: {}, secret: "whsec_rotated" })).status).toBe(200);
-
-    expect((await sender(body, signed(SECRET))).status).toBe(401);
-    expect((await sender(body, signed("whsec_rotated"))).status).toBe(202);
+    const headers = { [SIGNATURE_HEADER]: `t=${ts},v1=${signPayload(SECRET, ts, body)}` };
+    expect((await sender(body, headers)).status).toBe(401);
   });
 
   it("rejects a non-string secret and changes nothing", async () => {

@@ -23,11 +23,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const headers = Object.fromEntries(request.headers.entries());
   let signatureOk: boolean | null = null;
   if (endpoint.secret) {
-    const result = verifySignature({
-      secret: endpoint.secret,
-      body: rawBody,
-      header: headers[SIGNATURE_HEADER],
-    });
+    const sigHeader = headers[SIGNATURE_HEADER];
+    let result = verifySignature({ secret: endpoint.secret, body: rawBody, header: sigHeader });
+    // A recent rotation keeps the previous secret valid for 24 hours so senders can switch over.
+    const graceUntil = endpoint.previous_secret_expires_at
+      ? new Date(endpoint.previous_secret_expires_at).getTime()
+      : 0;
+    if (result === "invalid" && endpoint.previous_secret && Date.now() < graceUntil) {
+      result = verifySignature({ secret: endpoint.previous_secret, body: rawBody, header: sigHeader });
+    }
     signatureOk = result === "valid";
     if (!signatureOk) {
       return NextResponse.json({ error: `signature ${result}` }, { status: 401 });

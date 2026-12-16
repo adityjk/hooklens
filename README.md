@@ -62,7 +62,7 @@ Send the same body twice: the second call returns `200 { "duplicate": true }` an
 | `POST` | `/api/ingest/:slug` | Ingest one event. `202` created, `200` duplicate, `401` bad signature, `404` unknown/inactive endpoint, `413` over 1 MB |
 | `GET` | `/api/endpoints` | List endpoints with event and pending counts |
 | `POST` | `/api/endpoints` | Create an endpoint (`name`, `slug`, optional `secret`, `targetUrl`, `headers` object) |
-| `PUT` | `/api/endpoints/:id` | Replace `targetUrl`, `headers` and `active` (full replace; `null` target = inspect only, `active: false` pauses). Optional `secret` rotates the signing secret, `null` clears it, omitted keeps it |
+| `PUT` | `/api/endpoints/:id` | Replace `targetUrl`, `headers` and `active` (full replace; `null` target = inspect only, `active: false` pauses). Optional `secret` rotates the signing secret, `null` clears it, omitted keeps it; the previous secret keeps verifying for 24 hours |
 | `GET` | `/api/endpoints/:id/events?limit=50` | Recent events for one endpoint, each with `last_attempt` and the full `attempts_history` ordered by attempt number |
 | `POST` | `/api/events/:id/replay` | Queue the stored payload again as a new event (`201`), `404` when the id is unknown |
 | `POST` | `/api/worker/run` | Deliver due retries. Requires `Authorization: Bearer $WORKER_TOKEN` |
@@ -89,6 +89,10 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
   `Authorization` or `X-Api-Key` the receiver needs survives every retry. Names and values are
   validated before they reach `fetch` (a bad header would otherwise look like a dead receiver), and
   the headers `fetch` sets itself are dropped.
+- **Secret rotation has a 24-hour grace window.** A new secret moves the old one into
+  `previous_secret` with an expiry, and ingest tries it only while that expiry is in the future.
+  One slot only: rotating twice in a day retires the first secret immediately, which is enough for
+  a sender to switch over without keeping a history of secrets around.
 - **Failed deliveries are not deleted.** They become `dead` with their attempt history, which is the only way to debug a webhook that "sometimes doesn't arrive".
 - **The receiver's reply is stored, capped at 2 KB.** Status code alone does not explain a `400`: the body does. The cap keeps a receiver returning a 5 MB error page from bloating the table.
 - **Sessions are one signed cookie, not a session table.** `ADMIN_PASSWORD` is the HMAC key for
@@ -99,7 +103,7 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 ## Tests and the local gate
 
 ```bash
-npm test        # 51 tests, 11 files (needs DATABASE_URL for the integration ones)
+npm test        # 52 tests, 11 files (needs DATABASE_URL for the integration ones)
 npm run ci      # the whole gate, exactly what must pass before a push
 ```
 
@@ -112,7 +116,8 @@ values dropped, the 20-header cap) and the endpoint-over-sender header merge, th
 (expiry, forged signature, missing password, and the proxy's 401/redirect/allow branches), and the
 endpoint edit route (a full replace keeps name/slug/secret, an `ftp:` target is refused without
 changing the row, and a paused endpoint 404s senders while its due event stays unclaimed), and secret
-rotation (the old secret 401s and the new one 202s, a non-string secret is refused, `null` clears it). Each of the ten mutations used to check
+rotation (the new secret 202s, the old one still verifies inside the 24-hour grace and 401s once it
+has expired, a non-string secret is refused, `null` clears it). Each of the ten mutations used to check
 this suite — removing the replay window, forcing `delivered` on failure, dropping the claim lease,
 and so on — makes at least one test fail.
 
@@ -132,7 +137,8 @@ lint → `tsc --noEmit` → tests → production build, and exits non-zero on th
   queue with a scheduler is the next step.
 - Extra headers, the target URL, the signing secret and the pause flag are editable from the endpoint
   page (one `PUT`, full replace): name and slug are fixed at creation, but the secret can be rotated
-  without losing the event history. A paused endpoint answers senders with `404` and its pending
+  without losing the event history (the previous secret keeps verifying for 24 hours, one rotation
+  back). A paused endpoint answers senders with `404` and its pending
   retries wait until it is resumed — the worker's claim already filters on `endpoints.active`. There
   is no payload transformation: the stored body is forwarded verbatim.
 - The sender's own request headers are still forwarded (`x-idempotency-key`, `user-agent` and all);

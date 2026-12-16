@@ -5,6 +5,8 @@ export type Endpoint = {
   slug: string;
   name: string;
   secret: string | null;
+  previous_secret: string | null;
+  previous_secret_expires_at: string | null;
   target_url: string | null;
   outbound_headers: Record<string, string>;
   active: boolean;
@@ -82,18 +84,22 @@ export async function createEndpoint(
 
 /**
  * Replaces the delivery settings in one statement; name and slug stay as they were created.
- * `secret` omitted keeps the current signing secret, `null` clears it.
+ * `secret` omitted keeps the current signing secret, `null` clears it, a string rotates it and
+ * keeps the old one verifiable for 24 hours.
  */
 export async function updateEndpoint(
   sql: Sql,
   id: string,
   input: { targetUrl: string | null; headers: Record<string, string>; active: boolean; secret?: string | null },
 ) {
+  const rotates = typeof input.secret === "string";
   const [row] = await sql<Endpoint[]>`
     update endpoints
     set target_url = ${input.targetUrl},
         outbound_headers = ${sql.json(input.headers)},
         active = ${input.active},
+        previous_secret = (case when ${rotates}::boolean then secret else previous_secret end),
+        previous_secret_expires_at = (case when ${rotates}::boolean then now() + interval '24 hours' else previous_secret_expires_at end),
         secret = ${input.secret === undefined ? sql`secret` : input.secret}
     where id = ${id}
     returning *
