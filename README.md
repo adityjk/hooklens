@@ -63,7 +63,7 @@ Send the same body twice: the second call returns `200 { "duplicate": true }` an
 | `GET` | `/api/endpoints` | List endpoints with event and pending counts |
 | `POST` | `/api/endpoints` | Create an endpoint (`name`, `slug`, optional `secret`, `targetUrl`, `headers` object) |
 | `PUT` | `/api/endpoints/:id` | Replace `targetUrl`, `headers` and `active` (full replace; `null` target = inspect only, `active: false` pauses). Optional `secret` rotates the signing secret, `null` clears it, omitted keeps it; the previous secret keeps verifying for 24 hours |
-| `GET` | `/api/endpoints/:id/events?limit=50` | Recent events for one endpoint, each with `last_attempt` and the full `attempts_history` ordered by attempt number |
+| `GET` | `/api/endpoints/:id/events?limit=50&status=dead` | Recent events for one endpoint, each with `last_attempt` and the full `attempts_history` ordered by attempt number; optional `status` (`pending`, `delivered`, `dead`), `400` on anything else |
 | `POST` | `/api/events/:id/replay` | Queue the stored payload again as a new event (`201`), `404` when the id is unknown |
 | `POST` | `/api/worker/run` | Deliver due retries. Requires `Authorization: Bearer $WORKER_TOKEN` |
 
@@ -103,7 +103,7 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 ## Tests and the local gate
 
 ```bash
-npm test        # 52 tests, 11 files (needs DATABASE_URL for the integration ones)
+npm test        # 54 tests, 12 files (needs DATABASE_URL for the integration ones)
 npm run ci      # the whole gate, exactly what must pass before a push
 ```
 
@@ -117,7 +117,8 @@ values dropped, the 20-header cap) and the endpoint-over-sender header merge, th
 endpoint edit route (a full replace keeps name/slug/secret, an `ftp:` target is refused without
 changing the row, and a paused endpoint 404s senders while its due event stays unclaimed), and secret
 rotation (the new secret 202s, the old one still verifies inside the 24-hour grace and 401s once it
-has expired, a non-string secret is refused, `null` clears it). Each of the ten mutations used to check
+has expired, a non-string secret is refused, `null` clears it), and the event status filter (the list
+and the API return only the requested status, and an unknown status is a 400). Each of the ten mutations used to check
 this suite — removing the replay window, forcing `delivered` on failure, dropping the claim lease,
 and so on — makes at least one test fail.
 
@@ -143,7 +144,8 @@ lint → `tsc --noEmit` → tests → production build, and exits non-zero on th
   is no payload transformation: the stored body is forwarded verbatim.
 - The sender's own request headers are still forwarded (`x-idempotency-key`, `user-agent` and all);
   only the ones you set on the endpoint override them.
-- Attempt history is readable on the event page and over the API, but there is no per-attempt filter or export.
+- The event page and API can filter events by status (all / pending / delivered / dead), but attempt
+  history is still rendered whole, with no per-attempt filter or export.
 
 ## Roadmap
 

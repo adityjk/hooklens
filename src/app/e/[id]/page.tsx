@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/lib/db";
-import { getEndpoint, listEvents } from "@/lib/events";
+import { getEndpoint, isEventStatus, listEvents } from "@/lib/events";
 import { replayEventAction, updateEndpointAction } from "@/app/actions";
 
 export const dynamic = "force-dynamic";
@@ -11,14 +11,15 @@ export default async function EndpointPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; status?: string }>;
 }) {
   const { id } = await params;
-  const { error } = await searchParams;
+  const { error, status: rawStatus } = await searchParams;
+  const status = rawStatus && isEventStatus(rawStatus) ? rawStatus : undefined;
   const sql = getDb();
   const endpoint = await getEndpoint(sql, id);
   if (!endpoint) notFound();
-  const events = await listEvents(sql, endpoint.id, 100);
+  const events = await listEvents(sql, endpoint.id, 100, status);
 
   return (
     <main className="mx-auto w-full max-w-4xl px-6 py-12">
@@ -116,6 +117,17 @@ export default async function EndpointPage({
       </details>
 
       <h2 className="mb-3 font-mono text-xs uppercase tracking-widest text-zinc-500">events</h2>
+      <div className="mb-3 flex gap-3 font-mono text-xs">
+        {[undefined, "pending", "delivered", "dead"].map((option) => (
+          <Link
+            key={option ?? "all"}
+            href={option ? `/e/${endpoint.id}?status=${option}` : `/e/${endpoint.id}`}
+            className={option === status ? "text-teal-300" : "text-zinc-500 hover:text-teal-300"}
+          >
+            {option ?? "all"}
+          </Link>
+        ))}
+      </div>
       {events.length === 0 ? (
         <p className="rounded-md border border-white/10 bg-white/[0.02] px-4 py-6 text-sm text-zinc-500">
           Nothing received yet.

@@ -107,8 +107,15 @@ export async function updateEndpoint(
   return row ?? null;
 }
 
+export const EVENT_STATUSES = ["pending", "delivered", "dead"] as const;
+export type EventStatus = (typeof EVENT_STATUSES)[number];
+
+export function isEventStatus(value: string): value is EventStatus {
+  return (EVENT_STATUSES as readonly string[]).includes(value);
+}
+
 /** Events plus the delivery attempts, newest reply first, which is what anyone debugging a hook reads. */
-export async function listEvents(sql: Sql, endpointId: string, limit = 50) {
+export async function listEvents(sql: Sql, endpointId: string, limit = 50, status?: EventStatus) {
   return sql<EventRow[]>`
     select ev.*, (
       select to_jsonb(a) from attempts a
@@ -122,6 +129,7 @@ export async function listEvents(sql: Sql, endpointId: string, limit = 50) {
     ), '[]'::jsonb) as attempts_history
     from events ev
     where ev.endpoint_id = ${endpointId}
+    ${status ? sql`and ev.status = ${status}` : sql``}
     order by ev.received_at desc limit ${limit}
   `;
 }
