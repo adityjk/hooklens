@@ -99,3 +99,11 @@ One entry per working session. What changed, why, and what is still risky.
 - One grace slot only: a second rotation within the day retires the first secret immediately. Documented in Design decisions and Known limits.
 - Tests: 52 in 11 files. Rotation now asserts old and new signatures both 202 and `previous_secret` holds the old value; a new case pushes the expiry into the past and asserts the old signature 401s. Non-string secret and `null`-clears cases unchanged.
 - Risk: the previous secret is returned in the endpoint JSON (as `secret` already is, behind the session cookie); two rotations in a day invalidate the first secret at once. Gate: `npm run ci` green, merged as #18.
+
+## 2026-12-17 — filter events by status
+
+- The endpoint page and `GET /api/endpoints/:id/events` accept `?status=pending|delivered|dead`; the page renders all/pending/delivered/dead links above the event list. `listEvents()` gained an optional status argument, one conditional SQL fragment, no migration.
+- Why: a noisy endpoint made the 100-event page long and buried `dead` events; this was the honest small item from Known limits, since the only unchecked roadmap item (per-user endpoints) is still a multi-session program.
+- Unknown status on the API is a 400; on the page it falls back to showing everything rather than erroring.
+- Tests: 54 in 12 files. New file asserts filtered lists return only the requested status (and all 3 when unset), the API filters, and `?status=bogus` is a 400.
+- Risk: filter is per event status only — no per-attempt filter/export, and no index on `status` (the `endpoint_id` predicate already narrows the rows). Gate: `npm run ci` green, merged as #20.
