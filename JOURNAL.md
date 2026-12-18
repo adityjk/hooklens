@@ -107,3 +107,10 @@ One entry per working session. What changed, why, and what is still risky.
 - Unknown status on the API is a 400; on the page it falls back to showing everything rather than erroring.
 - Tests: 54 in 12 files. New file asserts filtered lists return only the requested status (and all 3 when unset), the API filters, and `?status=bogus` is a 400.
 - Risk: filter is per event status only — no per-attempt filter/export, and no index on `status` (the `endpoint_id` predicate already narrows the rows). Gate: `npm run ci` green, merged as #20.
+
+## 2026-12-18 — csv export of events
+
+- `GET /api/endpoints/:id/events?format=csv` returns the same filtered, limited rows as a CSV download (received_at, id, status, attempts, signature_ok, body_sha256, last status code, last error); every cell is quoted with `"` doubled. The endpoint page has an `export csv` link beside the status filter that carries the current filter.
+- Why: Known limits said attempt history had no export. The only unchecked roadmap item, per-user accounts, is still a multi-session program, so this is the smallest honest slice — one route branch, one link, no migration, no dependency.
+- Tests: 55 in 12 files. The new case asserts the header row, content-type/attachment headers, the status filter applied to the CSV, and quoting of an error text holding quotes and a comma.
+- Risk: CSV is metadata only (no body, no attempt rows) and inherits the JSON limit rules (default 50, max 200 rows); attempt history stays rendered whole. Gate: `npm run ci` green, merged as #22.
