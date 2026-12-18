@@ -127,6 +127,12 @@ export default async function EndpointPage({
             {option ?? "all"}
           </Link>
         ))}
+        <a
+          href={`/api/endpoints/${endpoint.id}/events?format=csv${status ? `&status=${status}` : ""}`}
+          className="ml-auto text-zinc-500 hover:text-teal-300"
+        >
+          export csv
+        </a>
       </div>
       {events.length === 0 ? (
         <p className="rounded-md border border-white/10 bg-white/[0.02] px-4 py-6 text-sm text-zinc-500">
