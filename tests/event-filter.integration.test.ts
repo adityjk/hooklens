@@ -71,4 +71,22 @@ suite("event status filter", () => {
     const bad = await get("?status=bogus");
     expect(bad.status).toBe(400);
   });
+
+  it("exports the filtered events as csv with quoted cells", async () => {
+    const [dead] = await sql<{ id: string }[]>`select id from events where endpoint_id = ${endpointId} and status = 'dead'`;
+    await sql`insert into attempts (event_id, attempt_no, status_code, error) values (${dead.id}, 1, 503, ${'said "no", twice'})`;
+
+    const res = await GET(new Request(`http://localhost/api/endpoints/${endpointId}/events?format=csv&status=dead`), {
+      params: Promise.resolve({ id: endpointId }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/csv");
+    expect(res.headers.get("content-disposition")).toContain("attachment");
+
+    const lines = (await res.text()).trim().split("\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toBe("received_at,id,status,attempts,signature_ok,body_sha256,last_status_code,last_error");
+    expect(lines[1]).toContain(`"${dead.id}","dead"`);
+    expect(lines[1]).toContain(`"503","said ""no"", twice"`);
+  });
 });
