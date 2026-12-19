@@ -114,3 +114,10 @@ One entry per working session. What changed, why, and what is still risky.
 - Why: Known limits said attempt history had no export. The only unchecked roadmap item, per-user accounts, is still a multi-session program, so this is the smallest honest slice — one route branch, one link, no migration, no dependency.
 - Tests: 55 in 12 files. The new case asserts the header row, content-type/attachment headers, the status filter applied to the CSV, and quoting of an error text holding quotes and a comma.
 - Risk: CSV is metadata only (no body, no attempt rows) and inherits the JSON limit rules (default 50, max 200 rows); attempt history stays rendered whole. Gate: `npm run ci` green, merged as #22.
+
+## 2026-12-19 — attempt history as csv
+
+- `GET /api/endpoints/:id/events?format=csv&rows=attempts` emits one row per delivery attempt (`event_id, attempt_no, attempted_at, status_code, duration_ms, error`) for the same filtered, limited events; the endpoint page links `export attempts csv` beside `export csv` and carries the status filter. No SQL change — it flattens the `attempts_history` `listEvents()` already returns — one route branch, one link, no migration, no dependency.
+- Why: Known limits said attempt history had no export, and yesterday's event CSV only carried the last attempt. The only unchecked roadmap item, per-user accounts, is still a multi-session program.
+- Tests: 56 in 12 files. New case seeds two attempts on a dead event and one on another event, asserting the CSV has one row per attempt in order, keeps the status filter, quotes an error with quotes and a comma, and names the file `*-attempts.csv`.
+- Risk: the event limit (default 50, max 200 events) bounds the export, not 200 attempts; no `response_body` (can be multi-line) and still no per-attempt filter. Gate: `npm run ci` green, merged as #24.
