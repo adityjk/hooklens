@@ -121,3 +121,10 @@ One entry per working session. What changed, why, and what is still risky.
 - Why: Known limits said attempt history had no export, and yesterday's event CSV only carried the last attempt. The only unchecked roadmap item, per-user accounts, is still a multi-session program.
 - Tests: 56 in 12 files. New case seeds two attempts on a dead event and one on another event, asserting the CSV has one row per attempt in order, keeps the status filter, quotes an error with quotes and a comma, and names the file `*-attempts.csv`.
 - Risk: the event limit (default 50, max 200 events) bounds the export, not 200 attempts; no `response_body` (can be multi-line) and still no per-attempt filter. Gate: `npm run ci` green, merged as #24.
+
+## 2026-12-19 — clamp the events limit param (bug fix)
+
+- `GET /api/endpoints/:id/events?limit=-1` or `?limit=2.5` used to pass straight into SQL `LIMIT`, so Postgres threw `LIMIT must not be negative` / a type error and the route answered 500. One line: floor the number and clamp to 1–200. No migration, no dependency.
+- Why: a bad query string should not be a server error; the route already validated `status` with a 400, but `limit` was unguarded.
+- Tests: 57 in 12 files. The new case asks for `-1` (gets 1 event) and `2.5` (gets 2), both 200; the old code fails it with the real Postgres error.
+- Risk: `0`, empty and non-numeric limits still fall back to 50 as before. Gate: `npm run ci` green, merged as #26.
