@@ -63,7 +63,7 @@ Send the same body twice: the second call returns `200 { "duplicate": true }` an
 | `GET` | `/api/endpoints` | List endpoints with event and pending counts |
 | `POST` | `/api/endpoints` | Create an endpoint (`name`, `slug`, optional `secret`, `targetUrl`, `headers` object) |
 | `PUT` | `/api/endpoints/:id` | Replace `targetUrl`, `headers` and `active` (full replace; `null` target = inspect only, `active: false` pauses). Optional `secret` rotates the signing secret, `null` clears it, omitted keeps it; the previous secret keeps verifying for 24 hours |
-| `GET` | `/api/endpoints/:id/events?limit=50&status=dead` | Recent events for one endpoint, each with `last_attempt` and the full `attempts_history` ordered by attempt number; optional `status` (`pending`, `delivered`, `dead`), `400` on anything else. `format=csv` returns the same rows as a CSV download (metadata columns only, quoted cells) |
+| `GET` | `/api/endpoints/:id/events?limit=50&status=dead` | Recent events for one endpoint, each with `last_attempt` and the full `attempts_history` ordered by attempt number; optional `status` (`pending`, `delivered`, `dead`), `400` on anything else. `format=csv` returns the same rows as a CSV download (metadata columns only, quoted cells), and `format=csv&rows=attempts` returns one row per attempt (`event_id, attempt_no, attempted_at, status_code, duration_ms, error`) for the same filtered events |
 | `POST` | `/api/events/:id/replay` | Queue the stored payload again as a new event (`201`), `404` when the id is unknown |
 | `POST` | `/api/worker/run` | Deliver due retries. Requires `Authorization: Bearer $WORKER_TOKEN` |
 
@@ -103,7 +103,7 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 ## Tests and the local gate
 
 ```bash
-npm test        # 55 tests, 12 files (needs DATABASE_URL for the integration ones)
+npm test        # 56 tests, 12 files (needs DATABASE_URL for the integration ones)
 npm run ci      # the whole gate, exactly what must pass before a push
 ```
 
@@ -118,8 +118,9 @@ endpoint edit route (a full replace keeps name/slug/secret, an `ftp:` target is 
 changing the row, and a paused endpoint 404s senders while its due event stays unclaimed), and secret
 rotation (the new secret 202s, the old one still verifies inside the 24-hour grace and 401s once it
 has expired, a non-string secret is refused, `null` clears it), and the event status filter (the list
-and the API return only the requested status, an unknown status is a 400, and the CSV export quotes
-cells and keeps the filter). Each of the ten mutations used to check
+and the API return only the requested status, an unknown status is a 400, the CSV export quotes
+cells and keeps the filter, and `rows=attempts` emits one row per attempt for the filtered events).
+Each of the ten mutations used to check
 this suite — removing the replay window, forcing `delivered` on failure, dropping the claim lease,
 and so on — makes at least one test fail.
 
@@ -146,9 +147,10 @@ lint → `tsc --noEmit` → tests → production build, and exits non-zero on th
 - The sender's own request headers are still forwarded (`x-idempotency-key`, `user-agent` and all);
   only the ones you set on the endpoint override them.
 - The event page and API can filter events by status (all / pending / delivered / dead), and the
-  endpoint page links an `export csv` download of the same list. The CSV is event metadata only (no
-  body, no per-attempt rows) and uses the API's limit rules (default 50, max 200 rows); attempt
-  history is still rendered whole, with no per-attempt filter or export.
+  endpoint page links an `export csv` download (event metadata only: no body, no per-attempt rows)
+  and an `export attempts csv` download (one row per attempt: status code, duration, error; no
+  response body). Both carry the current status filter and the API's limit rules (default 50, max
+  200 events); attempt history is still rendered whole, with no per-attempt filter.
 
 ## Roadmap
 
