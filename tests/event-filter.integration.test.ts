@@ -72,6 +72,21 @@ suite("event status filter", () => {
     expect(bad.status).toBe(400);
   });
 
+  it("clamps a negative or fractional limit instead of failing the query", async () => {
+    const get = (query: string) =>
+      GET(new Request(`http://localhost/api/endpoints/${endpointId}/events${query}`), {
+        params: Promise.resolve({ id: endpointId }),
+      });
+
+    const negative = await get("?limit=-1");
+    expect(negative.status).toBe(200);
+    expect((await negative.json()).events).toHaveLength(1);
+
+    const fractional = await get("?limit=2.5");
+    expect(fractional.status).toBe(200);
+    expect((await fractional.json()).events).toHaveLength(2);
+  });
+
   it("exports the filtered events as csv with quoted cells", async () => {
     const [dead] = await sql<{ id: string }[]>`select id from events where endpoint_id = ${endpointId} and status = 'dead'`;
     await sql`insert into attempts (event_id, attempt_no, status_code, error) values (${dead.id}, 1, 503, ${'said "no", twice'})`;
