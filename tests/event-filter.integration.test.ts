@@ -125,9 +125,10 @@ suite("event status filter", () => {
       const hit = (await seedOwn()).event;
       const missed = (await seedOwn()).event;
       await sql`update events set status = 'dead' where id = ${missed.id}`;
-      await sql`insert into attempts (event_id, attempt_no, status_code, duration_ms, error)
-        values (${missed.id}, 1, 503, 12, ${'boom, "again"'}), (${missed.id}, 2, 502, 30, null),
-               (${hit.id}, 1, 200, 5, null)`;
+      await sql`insert into attempts (event_id, attempt_no, status_code, duration_ms, error, response_body)
+        values (${missed.id}, 1, 503, 12, ${'boom, "again"'}, ${'down, "hard"'}),
+               (${missed.id}, 2, 502, 30, null, null),
+               (${hit.id}, 1, 200, 5, null, '{}')`;
 
       const res = await GET(
         new Request(`http://localhost/api/endpoints/${own.id}/events?format=csv&rows=attempts&status=dead`),
@@ -138,10 +139,41 @@ suite("event status filter", () => {
 
       const lines = (await res.text()).trim().split("\n");
       expect(lines).toHaveLength(3);
-      expect(lines[0]).toBe("event_id,attempt_no,attempted_at,status_code,duration_ms,error");
-      expect(lines[1]).toMatch(new RegExp(`^"${missed.id}","1","[^"]+","503","12","boom, ""again"""$`));
-      expect(lines[2]).toMatch(new RegExp(`^"${missed.id}","2","[^"]+","502","30",""$`));
+      expect(lines[0]).toBe("event_id,attempt_no,attempted_at,status_code,duration_ms,error,response_body");
+      expect(lines[1]).toMatch(new RegExp(`^"${missed.id}","1","[^"]+","503","12","boom, ""again""","down, ""hard"""$`));
+      expect(lines[2]).toMatch(new RegExp(`^"${missed.id}","2","[^"]+","502","30","",""$`));
       expect(lines.join("\n")).not.toContain(hit.id);
+    } finally {
+      await sql`delete from endpoints where id = ${own.id}`;
+    }
+  });
+
+  it("keeps a multi-line response body inside one quoted csv cell", async () => {
+    const own = await createEndpoint(sql, {
+      name: "attempts csv multiline",
+      slug: `attempts-ml-${randomUUID().slice(0, 8)}`,
+      secret: null,
+      targetUrl: null,
+    });
+    try {
+      const { event } = await recordEvent(sql, {
+        endpointId: own.id,
+        rawBody: "{}",
+        headers: {},
+        dedupeKey: `k-${randomUUID()}`,
+        signatureOk: true,
+        bodySha256: "sha",
+      });
+      await sql`insert into attempts (event_id, attempt_no, status_code, response_body)
+        values (${event.id}, 1, 500, ${'line one\n"quoted", two'})`;
+
+      const res = await GET(
+        new Request(`http://localhost/api/endpoints/${own.id}/events?format=csv&rows=attempts`),
+        { params: Promise.resolve({ id: own.id }) },
+      );
+      const text = await res.text();
+      expect(text).toContain(`"line one\n""quoted"", two"`);
+      expect(text.match(new RegExp(`^"${event.id}"`, "gm"))).toHaveLength(1);
     } finally {
       await sql`delete from endpoints where id = ${own.id}`;
     }
