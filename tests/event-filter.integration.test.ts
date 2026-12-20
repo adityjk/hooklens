@@ -85,6 +85,14 @@ suite("event status filter", () => {
     const fractional = await get("?limit=2.5");
     expect(fractional.status).toBe(200);
     expect((await fractional.json()).events).toHaveLength(2);
+
+    const zero = await get("?limit=0");
+    expect(zero.status).toBe(200);
+    expect((await zero.json()).events).toHaveLength(1);
+
+    const junk = await get("?limit=abc");
+    expect(junk.status).toBe(200);
+    expect((await junk.json()).events).toHaveLength(3);
   });
 
   it("exports the filtered events as csv with quoted cells", async () => {

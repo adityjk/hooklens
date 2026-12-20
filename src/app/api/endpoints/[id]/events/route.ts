@@ -16,7 +16,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return NextResponse.json({ error: "status must be pending, delivered or dead" }, { status: 400 });
   }
 
-  const limit = Math.min(Math.max(Math.floor(Number(query.get("limit") ?? 50)) || 50, 1), 200);
+  const requestedLimit = Number(query.get("limit") || 50);
+  const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(Math.floor(requestedLimit), 1), 200) : 50;
   const events = await listEvents(sql, id, limit, status ?? undefined);
   if (query.get("format") !== "csv") return NextResponse.json({ endpoint, events });
 
