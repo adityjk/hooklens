@@ -21,7 +21,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (query.get("format") !== "csv") return NextResponse.json({ endpoint, events });
 
   if (query.get("rows") === "attempts") {
-    const header = "event_id,attempt_no,attempted_at,status_code,duration_ms,error";
+    const header = "event_id,attempt_no,attempted_at,status_code,duration_ms,error,response_body";
     const rows = events.flatMap((ev) =>
       (ev.attempts_history ?? []).map((a) =>
         [
@@ -31,6 +31,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           a.status_code,
           a.duration_ms,
           a.error,
+          a.response_body,
         ].map(csvCell).join(","),
       ),
     );

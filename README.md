@@ -63,7 +63,7 @@ Send the same body twice: the second call returns `200 { "duplicate": true }` an
 | `GET` | `/api/endpoints` | List endpoints with event and pending counts |
 | `POST` | `/api/endpoints` | Create an endpoint (`name`, `slug`, optional `secret`, `targetUrl`, `headers` object) |
 | `PUT` | `/api/endpoints/:id` | Replace `targetUrl`, `headers` and `active` (full replace; `null` target = inspect only, `active: false` pauses). Optional `secret` rotates the signing secret, `null` clears it, omitted keeps it; the previous secret keeps verifying for 24 hours |
-| `GET` | `/api/endpoints/:id/events?limit=50&status=dead` | Recent events for one endpoint, each with `last_attempt` and the full `attempts_history` ordered by attempt number; optional `status` (`pending`, `delivered`, `dead`), `400` on anything else. `limit` is clamped to 1–200 (fractional values round down). `format=csv` returns the same rows as a CSV download (metadata columns only, quoted cells), and `format=csv&rows=attempts` returns one row per attempt (`event_id, attempt_no, attempted_at, status_code, duration_ms, error`) for the same filtered events |
+| `GET` | `/api/endpoints/:id/events?limit=50&status=dead` | Recent events for one endpoint, each with `last_attempt` and the full `attempts_history` ordered by attempt number; optional `status` (`pending`, `delivered`, `dead`), `400` on anything else. `limit` is clamped to 1–200 (fractional values round down). `format=csv` returns the same rows as a CSV download (metadata columns only, quoted cells), and `format=csv&rows=attempts` returns one row per attempt (`event_id, attempt_no, attempted_at, status_code, duration_ms, error, response_body`) for the same filtered events |
 | `POST` | `/api/events/:id/replay` | Queue the stored payload again as a new event (`201`), `404` when the id is unknown |
 | `POST` | `/api/worker/run` | Deliver due retries. Requires `Authorization: Bearer $WORKER_TOKEN` |
 
@@ -103,7 +103,7 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 ## Tests and the local gate
 
 ```bash
-npm test        # 57 tests, 12 files (needs DATABASE_URL for the integration ones)
+npm test        # 58 tests, 12 files (needs DATABASE_URL for the integration ones)
 npm run ci      # the whole gate, exactly what must pass before a push
 ```
 
@@ -148,9 +148,10 @@ lint → `tsc --noEmit` → tests → production build, and exits non-zero on th
   only the ones you set on the endpoint override them.
 - The event page and API can filter events by status (all / pending / delivered / dead), and the
   endpoint page links an `export csv` download (event metadata only: no body, no per-attempt rows)
-  and an `export attempts csv` download (one row per attempt: status code, duration, error; no
-  response body). Both carry the current status filter and the API's limit rules (default 50, max
-  200 events); attempt history is still rendered whole, with no per-attempt filter.
+  and an `export attempts csv` download (one row per attempt: status code, duration, error and the
+  stored reply, still capped at 2 KB per attempt). Both carry the current status filter and the
+  API's limit rules (default 50, max 200 events); attempt history is still rendered whole, with no
+  per-attempt filter.
 
 ## Roadmap
 
