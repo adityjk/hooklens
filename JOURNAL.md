@@ -128,3 +128,17 @@ One entry per working session. What changed, why, and what is still risky.
 - Why: a bad query string should not be a server error; the route already validated `status` with a 400, but `limit` was unguarded.
 - Tests: 57 in 12 files. The new case asks for `-1` (gets 1 event) and `2.5` (gets 2), both 200; the old code fails it with the real Postgres error.
 - Risk: `0`, empty and non-numeric limits still fall back to 50 as before. Gate: `npm run ci` green, merged as #26.
+
+## 2026-12-20 — response body in the attempts csv
+
+- `GET /api/endpoints/:id/events?format=csv&rows=attempts` gained a trailing `response_body` column, the reply already stored on each attempt (2 KB cap from capture time), passed through the existing `csvCell` quoting. No migration, no SQL change, one header string plus one field in the row builder.
+- Why: Known limits said the attempts export carried status code, duration and error but not the reply — the part that actually explains a receiver's 400. The only unchecked roadmap item is still per-user accounts (a multi-session program).
+- Tests: 58 in 12 files. Existing attempt-row case now carries a quoted reply; a new case proves a multi-line reply with quotes stays inside one quoted cell (one row per attempt, even though the row spans two physical lines).
+- Risk: a multi-line reply makes a CSV row span lines — valid RFC 4180, but a reader that splits on `\n` breaks; the event CSV stays metadata only. Gate: `npm run ci` green, merged as #28.
+
+## 2026-12-20 — limit=0 clamps to 1
+
+- `?limit=0` used to fall back to 50 because `|| 50` served as both default and zero-check, contradicting the README's "clamped to 1–200". Now only missing/empty/non-numeric falls back to 50; `Number.isFinite` guards NaN and `0` hits the floor of 1.
+- Why: the doc and the code disagreed, and yesterday's clamp fix listed this as a known risk.
+- Tests: still 58 in 12 files — the existing clamp case also asserts `?limit=0` returns 1 event and `?limit=abc` returns all 3.
+- Risk: anyone relying on `limit=0` meaning 50 now gets 1 row; nothing in the UI sends `limit`. Gate: `npm run ci` green, merged as #29.
