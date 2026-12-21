@@ -142,3 +142,10 @@ One entry per working session. What changed, why, and what is still risky.
 - Why: the doc and the code disagreed, and yesterday's clamp fix listed this as a known risk.
 - Tests: still 58 in 12 files — the existing clamp case also asserts `?limit=0` returns 1 event and `?limit=abc` returns all 3.
 - Risk: anyone relying on `limit=0` meaning 50 now gets 1 row; nothing in the UI sends `limit`. Gate: `npm run ci` green, merged as #29.
+
+## 2026-12-21 — non-uuid ids answer 404
+
+- A path id that is not a UUID (`GET /api/endpoints/nope/events`, `PUT /api/endpoints/nope`, `POST /api/events/nope/replay`, the `/e/nope` page, and the server actions behind them) reached Postgres as an invalid `uuid` and threw `22P02`, so the response was a 500. `getEndpoint`, `updateEndpoint` and `replayEvent` now return `null` for a malformed id behind one shared regex; every caller already handled `null` (404 / `notFound()` / redirect), so no route changed.
+- Why: a bad URL should be "unknown", not a server error — the same reasoning as the `limit` clamp, and the only unchecked roadmap item (per-user endpoints) is still a multi-session program.
+- Tests: 62 in 13 files. New `tests/bad-id.integration.test.ts` covers the three lib functions and the events/update/replay routes; against the old code all four fail with the real `PostgresError: invalid input syntax for type uuid: "nope"`.
+- Risk: only canonical hyphenated UUIDs pass — `{...}` and hyphenless forms Postgres would accept now 404, though the app never emits them; also duplicate `POST /api/endpoints` slug is still a 500 (unique violation), unfixed. Gate: `npm run ci` green, merged as #31.
