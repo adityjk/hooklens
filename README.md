@@ -68,7 +68,8 @@ Send the same body twice: the second call returns `200 { "duplicate": true }` an
 | `POST` | `/api/worker/run` | Deliver due retries. Requires `Authorization: Bearer $WORKER_TOKEN` |
 
 Every route above except ingest and the worker takes an `ADMIN_PASSWORD` session cookie when one is
-configured; without it they answer `401` (`{ "error": "unauthorized" }`).
+configured; without it they answer `401` (`{ "error": "unauthorized" }`). An endpoint or event id in
+the path that is not a UUID is simply unknown: `404`, never a `500`.
 
 Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 of "t.body">`. Anything older than 300 seconds is rejected as a replay.
 
@@ -103,7 +104,7 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 ## Tests and the local gate
 
 ```bash
-npm test        # 58 tests, 12 files (needs DATABASE_URL for the integration ones)
+npm test        # 62 tests, 13 files (needs DATABASE_URL for the integration ones)
 npm run ci      # the whole gate, exactly what must pass before a push
 ```
 
@@ -119,7 +120,9 @@ changing the row, and a paused endpoint 404s senders while its due event stays u
 rotation (the new secret 202s, the old one still verifies inside the 24-hour grace and 401s once it
 has expired, a non-string secret is refused, `null` clears it), and the event status filter (the list
 and the API return only the requested status, an unknown status is a 400, the CSV export quotes
-cells and keeps the filter, and `rows=attempts` emits one row per attempt for the filtered events).
+cells and keeps the filter, and `rows=attempts` emits one row per attempt for the filtered events),
+and a non-UUID path id (an unknown `404` from the events, update and replay routes instead of a
+Postgres uuid error).
 Each of the ten mutations used to check
 this suite — removing the replay window, forcing `delivered` on failure, dropping the claim lease,
 and so on — makes at least one test fail.
