@@ -51,7 +51,11 @@ export async function listEndpoints(sql: Sql) {
   `;
 }
 
+// A malformed id would reach Postgres as an invalid uuid and throw a 500; it is just unknown.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function getEndpoint(sql: Sql, id: string) {
+  if (!UUID.test(id)) return null;
   const [row] = await sql<Endpoint[]>`select * from endpoints where id = ${id}`;
   return row ?? null;
 }
@@ -92,6 +96,7 @@ export async function updateEndpoint(
   id: string,
   input: { targetUrl: string | null; headers: Record<string, string>; active: boolean; secret?: string | null },
 ) {
+  if (!UUID.test(id)) return null;
   const rotates = typeof input.secret === "string";
   const [row] = await sql<Endpoint[]>`
     update endpoints
@@ -175,6 +180,7 @@ export async function recordEvent(
  * what stops real duplicates, and a manual replay is deliberately not one.
  */
 export async function replayEvent(sql: Sql, eventId: string) {
+  if (!UUID.test(eventId)) return null;
   const [original] = await sql<EventRow[]>`select * from events where id = ${eventId}`;
   if (!original) return null;
 
