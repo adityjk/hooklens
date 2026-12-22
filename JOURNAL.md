@@ -149,3 +149,10 @@ One entry per working session. What changed, why, and what is still risky.
 - Why: a bad URL should be "unknown", not a server error — the same reasoning as the `limit` clamp, and the only unchecked roadmap item (per-user endpoints) is still a multi-session program.
 - Tests: 62 in 13 files. New `tests/bad-id.integration.test.ts` covers the three lib functions and the events/update/replay routes; against the old code all four fail with the real `PostgresError: invalid input syntax for type uuid: "nope"`.
 - Risk: only canonical hyphenated UUIDs pass — `{...}` and hyphenless forms Postgres would accept now 404, though the app never emits them; also duplicate `POST /api/endpoints` slug is still a 500 (unique violation), unfixed. Gate: `npm run ci` green, merged as #31.
+
+## 2026-12-22 — duplicate slug answers 409
+
+- `POST /api/endpoints` and the create form used to insert into the `endpoints.slug` unique index with no handler, so a taken slug came back as a 500 (unique violation). `isDuplicateSlug()` in `src/lib/events.ts` recognises Postgres `23505`; both callers catch it (rethrowing anything else), the API answers `409 { "error": "slug already exists" }` and the form redirects to `/?error=slug-taken`, where the dashboard shows "that slug is already taken". No migration, no dependency.
+- Why: it was the open known risk from yesterday's entry, and the same rule as the `limit` clamp and the bad-id 404 — a bad input should be a 4xx, not a server error. Per-user accounts is still the only unchecked roadmap item and still a multi-session program.
+- Tests: 65 in 14 files. New `tests/endpoint-create.integration.test.ts`: 201 once then 409 with exactly one row in the table, invalid slug still 400, and the predicate ignores a plain `Error` and `null`.
+- Risk: only the slug constraint is translated (no other create-time failure is known to 500); the form's redirect is not covered by a test because server actions are awkward to call from vitest, though the API path is. Gate: `npm run ci` green, merged as #33.
