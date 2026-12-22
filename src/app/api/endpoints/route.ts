@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { createEndpoint, listEndpoints } from "@/lib/events";
+import { createEndpoint, isDuplicateSlug, listEndpoints } from "@/lib/events";
 import { cleanHeaders, cleanTargetUrl } from "@/lib/outbound";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +30,10 @@ export async function POST(request: Request) {
     secret: typeof body.secret === "string" && body.secret ? body.secret : null,
     targetUrl,
     headers: cleanHeaders(body.headers),
+  }).catch((error: unknown) => {
+    if (isDuplicateSlug(error)) return null;
+    throw error;
   });
+  if (!endpoint) return NextResponse.json({ error: "slug already exists" }, { status: 409 });
   return NextResponse.json({ endpoint }, { status: 201 });
 }

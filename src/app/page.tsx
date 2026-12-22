@@ -41,7 +41,9 @@ export default async function Home({
 
       {error ? (
         <p className="mb-6 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 font-mono text-xs text-red-300">
-          slug must be 2–64 lowercase letters, digits or dashes
+          {error === "slug-taken"
+            ? "that slug is already taken"
+            : "slug must be 2–64 lowercase letters, digits or dashes"}
         </p>
       ) : null}
 
