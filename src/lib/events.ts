@@ -65,6 +65,11 @@ export async function getEndpointBySlug(sql: Sql, slug: string) {
   return row ?? null;
 }
 
+/** Postgres unique_violation: on the create path only the endpoints.slug index can raise it. */
+export function isDuplicateSlug(error: unknown) {
+  return typeof error === "object" && error !== null && (error as { code?: string }).code === "23505";
+}
+
 export async function createEndpoint(
   sql: Sql,
   input: {

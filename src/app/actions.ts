@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
-import { createEndpoint, replayEvent, updateEndpoint } from "@/lib/events";
+import { createEndpoint, isDuplicateSlug, replayEvent, updateEndpoint } from "@/lib/events";
 import { cleanHeaders, cleanTargetUrl, parseHeaderLines } from "@/lib/outbound";
 import { SESSION_COOKIE, SESSION_TTL_MS, sessionValue } from "@/lib/session";
 
@@ -55,7 +55,11 @@ export async function createEndpointAction(formData: FormData) {
     secret: secret || null,
     targetUrl: targetUrl || null,
     headers,
+  }).catch((error: unknown) => {
+    if (isDuplicateSlug(error)) return null;
+    throw error;
   });
+  if (!endpoint) redirect("/?error=slug-taken");
   revalidatePath("/");
   redirect(`/e/${endpoint.id}`);
 }
