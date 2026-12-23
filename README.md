@@ -94,6 +94,10 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
   `previous_secret` with an expiry, and ingest tries it only while that expiry is in the future.
   One slot only: rotating twice in a day retires the first secret immediately, which is enough for
   a sender to switch over without keeping a history of secrets around.
+- **Redirects are not followed.** `fetch` turns a `301`/`302`/`303` on a POST into a body-less `GET`
+  that the receiver still answers `200`, so the event was marked `delivered` without the payload ever
+  arriving. Delivery now passes `redirect: "manual"`: a `3xx` is stored as a failed attempt with its
+  status code and retried with backoff like any other non-2xx.
 - **Failed deliveries are not deleted.** They become `dead` with their attempt history, which is the only way to debug a webhook that "sometimes doesn't arrive".
 - **The receiver's reply is stored, capped at 2 KB.** Status code alone does not explain a `400`: the body does. The cap keeps a receiver returning a 5 MB error page from bloating the table.
 - **Sessions are one signed cookie, not a session table.** `ADMIN_PASSWORD` is the HMAC key for
@@ -104,7 +108,7 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 ## Tests and the local gate
 
 ```bash
-npm test        # 65 tests, 14 files (needs DATABASE_URL for the integration ones)
+npm test        # 66 tests, 15 files (needs DATABASE_URL for the integration ones)
 npm run ci      # the whole gate, exactly what must pass before a push
 ```
 
@@ -123,7 +127,8 @@ and the API return only the requested status, an unknown status is a 400, the CS
 cells and keeps the filter, and `rows=attempts` emits one row per attempt for the filtered events),
 and a non-UUID path id (an unknown `404` from the events, update and replay routes instead of a
 Postgres uuid error), and a duplicate slug on create (one `201`, then `409` with no second row;
-the form redirects back with `slug-taken`).
+the form redirects back with `slug-taken`), and a redirecting receiver (a `302` fails the attempt
+instead of the payload being re-sent as a body-less `GET`).
 Each of the ten mutations used to check
 this suite — removing the replay window, forcing `delivered` on failure, dropping the claim lease,
 and so on — makes at least one test fail.
@@ -147,7 +152,9 @@ lint → `tsc --noEmit` → tests → production build, and exits non-zero on th
   without losing the event history (the previous secret keeps verifying for 24 hours, one rotation
   back). A paused endpoint answers senders with `404` and its pending
   retries wait until it is resumed — the worker's claim already filters on `endpoints.active`. There
-  is no payload transformation: the stored body is forwarded verbatim.
+  is no payload transformation: the stored body is forwarded verbatim. A target URL that only
+  redirects (`http://` → `https://`, say) is never followed — the `3xx` fails the attempt, so point the
+  endpoint at the final URL.
 - The sender's own request headers are still forwarded (`x-idempotency-key`, `user-agent` and all);
   only the ones you set on the endpoint override them.
 - The event page and API can filter events by status (all / pending / delivered / dead), and the
