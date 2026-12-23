@@ -156,3 +156,10 @@ One entry per working session. What changed, why, and what is still risky.
 - Why: it was the open known risk from yesterday's entry, and the same rule as the `limit` clamp and the bad-id 404 — a bad input should be a 4xx, not a server error. Per-user accounts is still the only unchecked roadmap item and still a multi-session program.
 - Tests: 65 in 14 files. New `tests/endpoint-create.integration.test.ts`: 201 once then 409 with exactly one row in the table, invalid slug still 400, and the predicate ignores a plain `Error` and `null`.
 - Risk: only the slug constraint is translated (no other create-time failure is known to 500); the form's redirect is not covered by a test because server actions are awkward to call from vitest, though the API path is. Gate: `npm run ci` green, merged as #33.
+
+## 2026-12-23 — a redirect is a failed delivery
+
+- `deliver()` now passes `redirect: "manual"`. With fetch's default follow, a receiver answering `301`/`302`/`303` got the event re-sent as a body-less `GET` to the new location, and a `200` there made Hooklens store the attempt as a success and mark the event `delivered` although the payload never arrived. Checked against plain node fetch: follow → `GET /target 200`, manual → `302` with `ok: false` and no second request.
+- Why: a silent `delivered` is the worst thing this tool can show, and the fix is one fetch option plus one comment. The only unchecked roadmap item (per-user endpoints) is still a multi-session program.
+- Tests: 66 in 15 files. New `tests/deliver-redirect.test.ts` runs a real local HTTP receiver (302 on `/hook` → 200 on `/target`) and asserts `ok === false`, `statusCode === 302` and that only `POST /hook` was hit; against the old code `result.ok` is `true`.
+- Risk: a target URL that only redirects (`http://` → `https://`) is never followed, so the endpoint must point at the final URL (noted in Known limits); a receiver that used to work through a redirect now shows failed attempts. Gate: `npm run ci` green, merged as #35.
