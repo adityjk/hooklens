@@ -60,6 +60,8 @@ export async function deliver(
       method: "POST",
       headers: { ...payload.headers, "content-type": payload.headers["content-type"] ?? "application/json" },
       body: payload.body,
+      // A followed 301/302/303 turns the POST into a body-less GET that still answers 200.
+      redirect: "manual",
       signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
     });
     return {
