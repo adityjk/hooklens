@@ -7,6 +7,32 @@ import { SIGNATURE_HEADER, verifySignature } from "@/lib/signature";
 export const dynamic = "force-dynamic";
 const MAX_BODY_BYTES = 1_000_000;
 
+/**
+ * `request.text()` would buffer a 500 MB upload before the size check. A declared
+ * content-length is refused outright; a chunked body is cut off at the cap and the
+ * rest cancelled, so the unauthenticated route never holds more than 1 MB.
+ */
+async function readCapped(request: Request, cap: number): Promise<string | null> {
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > cap) return null;
+  if (!request.body) return "";
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > cap) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const sql = getDb();
@@ -15,8 +41,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     return NextResponse.json({ error: "unknown endpoint" }, { status: 404 });
   }
 
-  const rawBody = await request.text();
-  if (Buffer.byteLength(rawBody) > MAX_BODY_BYTES) {
+  const rawBody = await readCapped(request, MAX_BODY_BYTES);
+  if (rawBody === null) {
     return NextResponse.json({ error: "payload too large" }, { status: 413 });
   }
 

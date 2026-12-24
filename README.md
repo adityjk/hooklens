@@ -79,6 +79,11 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 - **Retries claim with `for update skip locked` plus a lease.** Row locks only live for the claiming transaction, so the claim also pushes `next_attempt_at` two minutes out; without that lease a second worker re-reads the same row and sends it twice (a test caught exactly this). Backoff is 5s, 30s, 2m, 10m, 1h with ±20% jitter.
 - **Raw body, not parsed JSON.** Verification must hash the bytes the sender signed, so the handler reads text first and stores it verbatim.
 - **No ORM.** One schema file, plain SQL, a 40-line migration runner. The queries are the documentation.
+- **The 1 MB ingest cap is enforced while reading, not after.** `request.text()` buffered a whole
+  upload before the size check, so one anonymous 500 MB POST cost 500 MB of memory. A declared
+  `content-length` over 1 MB is now refused before reading anything, and a chunked body is read up
+  to the cap and cancelled there. The route is public, so the cap is the only thing between it and
+  a sender's payload size.
 - **The reply cap is enforced while reading, not after.** The worker reads the receiver's stream up to 2 KB and then cancels it; buffering the whole reply first would let one large or endless response stall the worker and hold it in memory.
 - **The worker can drive itself, off by default.** `src/instrumentation.ts` starts one `setInterval`
   inside the Node server when `WORKER_INTERVAL_MS` is set (Next calls `register()` once per server
@@ -108,14 +113,15 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 ## Tests and the local gate
 
 ```bash
-npm test        # 66 tests, 15 files (needs DATABASE_URL for the integration ones)
+npm test        # 68 tests, 15 files (needs DATABASE_URL for the integration ones)
 npm run ci      # the whole gate, exactly what must pass before a push
 ```
 
 Coverage is behavioural, not line-count theatre: signature verification and its replay window, the
 backoff curve and its jitter bounds, dedupe at the SQL unique index, the retry worker (failure,
 success, dead-letter, two workers on one event), and the ingest route called over HTTP (404/401/202/
-200-duplicate/413, idempotency key beating the body hash), plus the scheduler guard (off unless
+200-duplicate/413, idempotency key beating the body hash, a chunked upload cancelled at the 1 MB cap
+after ~16 reads instead of being buffered whole), plus the scheduler guard (off unless
 `WORKER_INTERVAL_MS` is a positive number), the outbound-header validator (reserved names and CRLF
 values dropped, the 20-header cap) and the endpoint-over-sender header merge, the login cookie
 (expiry, forged signature, missing password, and the proxy's 401/redirect/allow branches), and the

@@ -93,4 +93,46 @@ suite("POST /api/ingest/:slug", () => {
     const response = await ingest(body, signed(body));
     expect(response.status).toBe(413);
   });
+
+  it("413s a chunked body at the cap instead of buffering the whole upload", async () => {
+    const chunk = new Uint8Array(64 * 1024).fill(120);
+    let pulls = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1;
+        if (pulls > 200) return controller.close(); // 12.8 MB on offer
+        controller.enqueue(chunk);
+      },
+    });
+
+    const response = await POST(
+      new Request(`http://localhost/api/ingest/${slug}`, { method: "POST", body: stream, duplex: "half" } as RequestInit),
+      { params: Promise.resolve({ slug }) },
+    );
+
+    expect(response.status).toBe(413);
+    expect(pulls).toBeLessThan(30); // 1 MB / 64 KB = 16; buffering first would pull all 201
+  });
+
+  it("still accepts a chunked body under the cap", async () => {
+    const body = JSON.stringify({ id: randomUUID() });
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(body));
+        controller.close();
+      },
+    });
+
+    const response = await POST(
+      new Request(`http://localhost/api/ingest/${slug}`, {
+        method: "POST",
+        headers: signed(body),
+        body: stream,
+        duplex: "half",
+      } as RequestInit),
+      { params: Promise.resolve({ slug }) },
+    );
+
+    expect(response.status).toBe(202);
+  });
 });
