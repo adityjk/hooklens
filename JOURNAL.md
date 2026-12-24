@@ -163,3 +163,10 @@ One entry per working session. What changed, why, and what is still risky.
 - Why: a silent `delivered` is the worst thing this tool can show, and the fix is one fetch option plus one comment. The only unchecked roadmap item (per-user endpoints) is still a multi-session program.
 - Tests: 66 in 15 files. New `tests/deliver-redirect.test.ts` runs a real local HTTP receiver (302 on `/hook` → 200 on `/target`) and asserts `ok === false`, `statusCode === 302` and that only `POST /hook` was hit; against the old code `result.ok` is `true`.
 - Risk: a target URL that only redirects (`http://` → `https://`) is never followed, so the endpoint must point at the final URL (noted in Known limits); a receiver that used to work through a redirect now shows failed attempts. Gate: `npm run ci` green, merged as #35.
+
+## 2026-12-24 — the ingest cap is enforced while reading
+
+- `POST /api/ingest/:slug` used `request.text()` and checked the 1 MB limit afterwards, so one anonymous 500 MB POST cost 500 MB of memory before the 413. The route now refuses a declared `content-length` over the cap before reading anything, and reads a chunked body up to the cap then cancels the stream. No migration, no dependency.
+- Why: the same rule the worker's reply cap already follows (read capped, not read-then-slice), and ingest is the one public route — the sender's own payload size was the only thing bounding what Hooklens holds in memory. Per-user accounts is still the only unchecked roadmap item and still a multi-session program.
+- Tests: 68 in 15 files. Two new cases in `tests/ingest-route.integration.test.ts`: a 12.8 MB chunked upload gets 413 after fewer than 30 reads (the old code pulled all 201 chunks), and a chunked body under the cap still 202s.
+- Risk: a `content-length` that lies low is still caught by the stream loop; the cap counts raw body bytes, so an oversized multipart or text body is refused the same way. Gate: `npm run ci` green, merged as #37.
