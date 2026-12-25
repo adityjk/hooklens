@@ -168,7 +168,7 @@ export default async function EndpointPage({
                         type="submit"
                         className="rounded border border-white/15 px-2 py-0.5 text-zinc-300 hover:border-teal-400/60 hover:text-teal-300"
                       >
-                        kirim ulang
+                        replay
                       </button>
                     </form>
                   </span>

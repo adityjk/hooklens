@@ -170,3 +170,10 @@ One entry per working session. What changed, why, and what is still risky.
 - Why: the same rule the worker's reply cap already follows (read capped, not read-then-slice), and ingest is the one public route — the sender's own payload size was the only thing bounding what Hooklens holds in memory. Per-user accounts is still the only unchecked roadmap item and still a multi-session program.
 - Tests: 68 in 15 files. Two new cases in `tests/ingest-route.integration.test.ts`: a 12.8 MB chunked upload gets 413 after fewer than 30 reads (the old code pulled all 201 chunks), and a chunked body under the cap still 202s.
 - Risk: a `content-length` that lies low is still caught by the stream loop; the cap counts raw body bytes, so an oversized multipart or text body is refused the same way. Gate: `npm run ci` green, merged as #37.
+
+## 2026-12-25 — the replay button speaks English
+
+- The per-event button in `src/app/e/[id]/page.tsx` still read `kirim ulang`, left over from the first local build, on a page that is otherwise English. It now reads `replay`, the same word as the API route (`POST /api/events/:id/replay`) and the README.
+- Why: the dashboard is used as public proof for Fiverr (screenshots of a local run), and one Indonesian label among English ones reads like a half-translated UI. String only: no handler, route or schema touched.
+- Tests: 68 in 15 files, unchanged (26 passed, 42 integration cases skipped without `DATABASE_URL`). Lint and typecheck clean. The `build` step of `npm run ci` was not run because a production server on :3000 was serving the dashboard for screenshots; the diff is one word in one JSX text node.
+- Risk: none beyond the label; the action itself is untouched.
