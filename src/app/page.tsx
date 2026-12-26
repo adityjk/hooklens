@@ -43,7 +43,9 @@ export default async function Home({
         <p className="mb-6 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 font-mono text-xs text-red-300">
           {error === "slug-taken"
             ? "that slug is already taken"
-            : "slug must be 2–64 lowercase letters, digits or dashes"}
+            : error === "bad-target"
+              ? "target URL must be an http(s) url"
+              : "slug must be 2–64 lowercase letters, digits or dashes"}
         </p>
       ) : null}
 

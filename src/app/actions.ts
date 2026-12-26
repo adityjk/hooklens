@@ -44,16 +44,18 @@ export async function createEndpointAction(formData: FormData) {
   const name = String(formData.get("name") ?? "").trim();
   const slug = String(formData.get("slug") ?? "").trim().toLowerCase();
   const secret = String(formData.get("secret") ?? "").trim();
-  const targetUrl = String(formData.get("targetUrl") ?? "").trim();
+  const rawTarget = String(formData.get("targetUrl") ?? "").trim();
+  const targetUrl = rawTarget ? cleanTargetUrl(rawTarget) : null;
   const headers = cleanHeaders(parseHeaderLines(String(formData.get("headers") ?? "")));
 
   if (!name || !SLUG.test(slug)) redirect("/?error=invalid-input");
+  if (rawTarget && !targetUrl) redirect("/?error=bad-target");
 
   const endpoint = await createEndpoint(getDb(), {
     name: name.slice(0, 120),
     slug,
     secret: secret || null,
-    targetUrl: targetUrl || null,
+    targetUrl,
     headers,
   }).catch((error: unknown) => {
     if (isDuplicateSlug(error)) return null;
