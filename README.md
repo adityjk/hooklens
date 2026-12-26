@@ -113,7 +113,7 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 ## Tests and the local gate
 
 ```bash
-npm test        # 68 tests, 15 files (needs DATABASE_URL for the integration ones)
+npm test        # 70 tests, 16 files (needs DATABASE_URL for the integration ones)
 npm run ci      # the whole gate, exactly what must pass before a push
 ```
 
@@ -134,7 +134,8 @@ cells and keeps the filter, and `rows=attempts` emits one row per attempt for th
 and a non-UUID path id (an unknown `404` from the events, update and replay routes instead of a
 Postgres uuid error), and a duplicate slug on create (one `201`, then `409` with no second row;
 the form redirects back with `slug-taken`), and a redirecting receiver (a `302` fails the attempt
-instead of the payload being re-sent as a body-less `GET`).
+instead of the payload being re-sent as a body-less `GET`), and the create form (a non-http target
+URL redirects back with `bad-target` and stores no row, an http one is stored).
 Each of the ten mutations used to check
 this suite — removing the replay window, forcing `delivered` on failure, dropping the claim lease,
 and so on — makes at least one test fail.
