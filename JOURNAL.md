@@ -177,3 +177,10 @@ One entry per working session. What changed, why, and what is still risky.
 - Why: the dashboard is used as public proof for Fiverr (screenshots of a local run), and one Indonesian label among English ones reads like a half-translated UI. String only: no handler, route or schema touched.
 - Tests: 68 in 15 files, unchanged (26 passed, 42 integration cases skipped without `DATABASE_URL`). Lint and typecheck clean. The `build` step of `npm run ci` was not run because a production server on :3000 was serving the dashboard for screenshots; the diff is one word in one JSX text node.
 - Risk: none beyond the label; the action itself is untouched.
+
+## 2026-12-26 — the create form validates the target url
+
+- `createEndpointAction` stored `targetUrl` verbatim while the API route and the edit form both call `cleanTargetUrl()`. An `ftp://` or malformed url (the create input is `type=url`, which accepts `ftp://`) was saved, and the worker then failed every attempt on it — the "looks like a dead receiver" case `outbound.ts` rejects. The form now reuses `cleanTargetUrl` and redirects back with `/?error=bad-target`; the dashboard shows "target URL must be an http(s) url".
+- Why: same input validated on two of three write paths — the root cause is the missing call, fixed once by reusing the helper. No migration, no new dependency.
+- Tests: 70 in 16 files. New `tests/endpoint-form-create.integration.test.ts` calls the server action with `next/navigation` mocked to throw on `redirect` (the same way Next does): an `ftp://` target redirects to `/?error=bad-target` and inserts no row, an `https://` target is stored and redirects to `/e/<id>`. Against the old `actions.ts` the first case fails.
+- Risk: only the create path changed; empty target still means inspect-only, and the `bad-target` code is now shared by the create and edit forms. Gate: `npm run ci` green, merged as #40.
