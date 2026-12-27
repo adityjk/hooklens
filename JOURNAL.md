@@ -184,3 +184,11 @@ One entry per working session. What changed, why, and what is still risky.
 - Why: same input validated on two of three write paths — the root cause is the missing call, fixed once by reusing the helper. No migration, no new dependency.
 - Tests: 70 in 16 files. New `tests/endpoint-form-create.integration.test.ts` calls the server action with `next/navigation` mocked to throw on `redirect` (the same way Next does): an `ftp://` target redirects to `/?error=bad-target` and inserts no row, an `https://` target is stored and redirects to `/e/<id>`. Against the old `actions.ts` the first case fails.
 - Risk: only the create path changed; empty target still means inspect-only, and the `bad-target` code is now shared by the create and edit forms. Gate: `npm run ci` green, merged as #40.
+
+## 2026-12-27 — the worker token compare is constant time
+
+- `POST /api/worker/run` reached `Authorization: Bearer $WORKER_TOKEN` through `!==`, the one secret comparison in the app that was not timing-safe: the webhook signature and the login password both hash then `timingSafeEqual`. Both sides are now SHA-256 hashed and compared with `timingSafeEqual`, so a wrong-length guess cannot short-circuit through the compare. Three lines, no migration, no dependency.
+- Why: the same rule everywhere the app compares a secret, already stated in Design decisions. The only unchecked roadmap item (per-user endpoints) is still the multi-session program — accounts, hashed passwords, an owner column on every query, a session format change — not a daily diff.
+- The route also had no test at all. New `tests/worker-route.integration.test.ts`: 503 with no `WORKER_TOKEN`, 401 for a missing, wrong or extra-token authorization header, and 200 with the summary keys for the right bearer.
+- Tests: 73 in 17 files. No behaviour change for a correct token; README coverage paragraph updated.
+- Risk: the byte compare is constant time but the route's overall response time is not, and an unset `WORKER_TOKEN` still disables the manual route with 503. Gate: `npm run ci` green, merged as #42.
