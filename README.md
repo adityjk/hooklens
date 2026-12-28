@@ -94,7 +94,10 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
   request headers plus the endpoint's own `outbound_headers`, endpoint first in the merge, so an
   `Authorization` or `X-Api-Key` the receiver needs survives every retry. Names and values are
   validated before they reach `fetch` (a bad header would otherwise look like a dead receiver), and
-  the headers `fetch` sets itself are dropped.
+  the headers `fetch` sets itself — `host`, `content-length`, `connection`, `transfer-encoding`,
+  `expect` — are dropped. A chunked upload arrives carrying `transfer-encoding: chunked`, which
+  undici refuses, so before the sender's headers got the same filter every such event failed with
+  `fetch failed` and looked like a dead receiver.
 - **Secret rotation has a 24-hour grace window.** A new secret moves the old one into
   `previous_secret` with an expiry, and ingest tries it only while that expiry is in the future.
   One slot only: rotating twice in a day retires the first secret immediately, which is enough for
@@ -113,7 +116,7 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 ## Tests and the local gate
 
 ```bash
-npm test        # 73 tests, 17 files (needs DATABASE_URL for the integration ones)
+npm test        # 74 tests, 18 files (needs DATABASE_URL for the integration ones)
 npm run ci      # the whole gate, exactly what must pass before a push
 ```
 
@@ -138,7 +141,9 @@ instead of the payload being re-sent as a body-less `GET`), and the create form 
 URL redirects back with `bad-target` and stores no row, an http one is stored),
 and the worker route's bearer token (503 with no `WORKER_TOKEN`, 401 for a missing, wrong or
 extra-token guess, 200 for the right one — compared with `timingSafeEqual`, like the signature and
-the login password).
+the login password), and a chunked sender (an event whose stored headers carry `transfer-encoding`
+and `expect` is delivered instead of failing every attempt with `fetch failed`, and its
+`x-idempotency-key` still arrives).
 Each of the ten mutations used to check
 this suite — removing the replay window, forcing `delivered` on failure, dropping the claim lease,
 and so on — makes at least one test fail.
@@ -165,8 +170,8 @@ lint → `tsc --noEmit` → tests → production build, and exits non-zero on th
   is no payload transformation: the stored body is forwarded verbatim. A target URL that only
   redirects (`http://` → `https://`, say) is never followed — the `3xx` fails the attempt, so point the
   endpoint at the final URL.
-- The sender's own request headers are still forwarded (`x-idempotency-key`, `user-agent` and all);
-  only the ones you set on the endpoint override them.
+- The sender's own request headers are still forwarded (`x-idempotency-key`, `user-agent` and all),
+  minus the ones `fetch` refuses to send; only the ones you set on the endpoint override them.
 - The event page and API can filter events by status (all / pending / delivered / dead), and the
   endpoint page links an `export csv` download (event metadata only: no body, no per-attempt rows)
   and an `export attempts csv` download (one row per attempt: status code, duration, error and the

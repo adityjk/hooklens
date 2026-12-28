@@ -4,8 +4,13 @@
  * like the receiver is down.
  */
 const NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/;
-/** fetch sets these itself and refuses a caller-supplied value. */
-const RESERVED = new Set(["host", "content-length", "connection", "transfer-encoding"]);
+/** fetch sets these itself or refuses them (undici throws on transfer-encoding and expect). */
+const RESERVED = new Set(["host", "content-length", "connection", "transfer-encoding", "expect"]);
+
+/** Sender headers are stored as they arrived; drop the ones fetch refuses so a chunked sender still delivers. */
+export function forwardableHeaders(input: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(input).filter(([name]) => !RESERVED.has(name.toLowerCase())));
+}
 const MAX_HEADERS = 20;
 const MAX_VALUE = 1024;
 
