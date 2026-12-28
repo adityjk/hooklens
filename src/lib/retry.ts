@@ -1,5 +1,6 @@
 import { MAX_ATTEMPTS, nextDelayMs } from "./backoff";
 import type { Sql } from "./db";
+import { forwardableHeaders } from "./outbound";
 
 export type DeliveryResult = {
   ok: boolean;
@@ -129,7 +130,7 @@ export async function runDueAttempts(
     const result = await deliver(
       row.target_url,
       // Endpoint headers win: they are the operator's, the rest are the sender's request headers.
-      { headers: { ...row.headers, ...row.outbound_headers }, body: row.body },
+      { headers: { ...forwardableHeaders(row.headers), ...row.outbound_headers }, body: row.body },
       { fetchImpl: options.fetchImpl },
     );
 
