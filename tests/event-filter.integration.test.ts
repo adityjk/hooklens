@@ -156,6 +156,37 @@ suite("event status filter", () => {
     }
   });
 
+  it("neutralises a reply that starts like a spreadsheet formula", async () => {
+    const own = await createEndpoint(sql, {
+      name: "attempts csv formula",
+      slug: `attempts-fx-${randomUUID().slice(0, 8)}`,
+      secret: null,
+      targetUrl: null,
+    });
+    try {
+      const { event } = await recordEvent(sql, {
+        endpointId: own.id,
+        rawBody: "{}",
+        headers: {},
+        dedupeKey: `k-${randomUUID()}`,
+        signatureOk: true,
+        bodySha256: "sha",
+      });
+      await sql`insert into attempts (event_id, attempt_no, status_code, error, response_body)
+        values (${event.id}, 1, 400, ${"+sum(1,2)"}, ${'=HYPERLINK("http://x","y")'})`;
+
+      const res = await GET(
+        new Request(`http://localhost/api/endpoints/${own.id}/events?format=csv&rows=attempts`),
+        { params: Promise.resolve({ id: own.id }) },
+      );
+      const text = await res.text();
+      expect(text).toContain(`"'+sum(1,2)"`);
+      expect(text).toContain(`"'=HYPERLINK(""http://x"",""y"")"`);
+    } finally {
+      await sql`delete from endpoints where id = ${own.id}`;
+    }
+  });
+
   it("keeps a multi-line response body inside one quoted csv cell", async () => {
     const own = await createEndpoint(sql, {
       name: "attempts csv multiline",
