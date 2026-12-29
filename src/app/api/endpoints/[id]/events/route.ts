@@ -65,5 +65,8 @@ function csv(body: string, filename: string) {
 }
 
 function csvCell(value: unknown) {
-  return `"${String(value ?? "").replaceAll('"', '""')}"`;
+  const text = String(value ?? "");
+  // A leading = + - @ (or tab/CR) is a spreadsheet formula; the quote keeps Excel from running a receiver's reply.
+  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return `"${safe.replaceAll('"', '""')}"`;
 }

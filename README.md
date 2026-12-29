@@ -106,6 +106,10 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
   that the receiver still answers `200`, so the event was marked `delivered` without the payload ever
   arriving. Delivery now passes `redirect: "manual"`: a `3xx` is stored as a failed attempt with its
   status code and retried with backoff like any other non-2xx.
+- **CSV cells that look like a formula are quoted with a leading `'`.** The reply stored on an
+  attempt can echo whatever the sender posted, and a cell starting with `=`, `+`, `-` or `@` is a
+  formula when the export is opened in a spreadsheet. Every cell is still wrapped in `"` with inner
+  quotes doubled; the extra `'` is the only change to what a spreadsheet sees.
 - **Failed deliveries are not deleted.** They become `dead` with their attempt history, which is the only way to debug a webhook that "sometimes doesn't arrive".
 - **The receiver's reply is stored, capped at 2 KB.** Status code alone does not explain a `400`: the body does. The cap keeps a receiver returning a 5 MB error page from bloating the table.
 - **Sessions are one signed cookie, not a session table.** `ADMIN_PASSWORD` is the HMAC key for
@@ -116,7 +120,7 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 ## Tests and the local gate
 
 ```bash
-npm test        # 74 tests, 18 files (needs DATABASE_URL for the integration ones)
+npm test        # 75 tests, 18 files (needs DATABASE_URL for the integration ones)
 npm run ci      # the whole gate, exactly what must pass before a push
 ```
 
@@ -143,7 +147,8 @@ and the worker route's bearer token (503 with no `WORKER_TOKEN`, 401 for a missi
 extra-token guess, 200 for the right one — compared with `timingSafeEqual`, like the signature and
 the login password), and a chunked sender (an event whose stored headers carry `transfer-encoding`
 and `expect` is delivered instead of failing every attempt with `fetch failed`, and its
-`x-idempotency-key` still arrives).
+`x-idempotency-key` still arrives), and the CSV export's formula guard (a reply and an error starting
+with `=` or `+` leave with a leading `'`).
 Each of the ten mutations used to check
 this suite — removing the replay window, forcing `delivered` on failure, dropping the claim lease,
 and so on — makes at least one test fail.
