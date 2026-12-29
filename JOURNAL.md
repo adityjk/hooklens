@@ -199,3 +199,11 @@ One entry per working session. What changed, why, and what is still risky.
 - Why: the outbound-header rule ("an invalid header looks like a dead receiver") already existed for operator headers; the sender's half of the merge skipped it. The only unchecked roadmap item (per-user endpoints) is still a multi-session program, and this was a real bug found while reading the deliver path.
 - Tests: 74 in 18 files. New `tests/sender-headers.integration.test.ts` seeds an event with chunked-sender headers, delivers to a real local HTTP server over plain fetch, and asserts delivered:1 plus the `x-idempotency-key` arriving; stashing the fix makes it report retried:1 instead.
 - Risk: the 20-header / 1 KB caps that guard operator headers still do not apply to sender headers, so a large sender header is forwarded as before; the five dropped names were never meaningful to a receiver. Gate: `npm run ci` green, merged as #44.
+
+## 2026-12-29 — a csv cell that looks like a formula is quoted
+
+- Every CSV cell goes through `csvCell()` in `GET /api/endpoints/:id/events`, which quoted and doubled `"` but passed `=`, `+`, `-`, `@` straight through. A receiver's reply is stored raw and often echoes the sender's payload, so a sender could get `=...` or `+...` into `response_body` or `error` and have it run as a formula when the operator opens the export in Excel or Sheets.
+- `csvCell()` now prefixes a cell that starts with `= + - @` (or tab/CR) with a single quote; quoting and the 2 KB cap are untouched. No migration, no dependency, one function.
+- Why: the only unchecked roadmap item (per-user endpoints) is still the multi-session program, and this is a real input-to-spreadsheet path through data an unauthenticated sender influences.
+- Tests: 75 in 18 files. New case seeds an attempt with `error=+sum(1,2)` and `response_body==HYPERLINK("http://x","y")` and asserts both leave with a leading `'`; stashing the route change makes it fail.
+- Risk: a legitimate negative number in a CSV cell would also get the quote — no export column holds one today; the JSON API is untouched. Gate: `npm run ci` green, merged as #46.
