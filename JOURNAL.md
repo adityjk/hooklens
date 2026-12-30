@@ -207,3 +207,10 @@ One entry per working session. What changed, why, and what is still risky.
 - Why: the only unchecked roadmap item (per-user endpoints) is still the multi-session program, and this is a real input-to-spreadsheet path through data an unauthenticated sender influences.
 - Tests: 75 in 18 files. New case seeds an attempt with `error=+sum(1,2)` and `response_body==HYPERLINK("http://x","y")` and asserts both leave with a leading `'`; stashing the route change makes it fail.
 - Risk: a legitimate negative number in a CSV cell would also get the quote — no export column holds one today; the JSON API is untouched. Gate: `npm run ci` green, merged as #46.
+
+## 2026-12-30 — a blank endpoint name answers 400
+
+- `POST /api/endpoints` checked `typeof body.name === "string"` and nothing else, so `name: ""` reached the `endpoints_name_check` constraint (`length(name) between 1 and 120`) and came back as a Postgres 500. The create form already trimmed and refused a blank name; the API now does the same: `name` is trimmed, a blank one answers `400 { "error": "name is required" }`, and the trimmed value is what gets stored. No migration, no dependency.
+- Why: same rule as the duplicate-slug 409, the bad-id 404 and the target-url 400 — caller input is a 4xx, not a server error — and the two create paths now agree on what a valid name is. A whitespace-only name used to pass the length check and be stored blank; now refused. Per-user endpoints is still the only unchecked roadmap item and still a multi-session program.
+- Tests: 76 in 18 files. New case in `tests/endpoint-create.integration.test.ts`: `""` and `"   "` both answer 400 and store no row; against the old route the first one throws `PostgresError: new row for relation "endpoints" violates check constraint "endpoints_name_check"`.
+- Risk: only the name is trimmed — `slug` stays strict on the API (an upper-case or padded slug is a 400; the form lower-cases it, the API never did). Gate: `npm run ci` green, merged as #48.
