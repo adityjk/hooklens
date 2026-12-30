@@ -61,7 +61,7 @@ Send the same body twice: the second call returns `200 { "duplicate": true }` an
 |---|---|---|
 | `POST` | `/api/ingest/:slug` | Ingest one event. `202` created, `200` duplicate, `401` bad signature, `404` unknown/inactive endpoint, `413` over 1 MB |
 | `GET` | `/api/endpoints` | List endpoints with event and pending counts |
-| `POST` | `/api/endpoints` | Create an endpoint (`name`, `slug`, optional `secret`, `targetUrl`, `headers` object); `409` when the slug is already taken |
+| `POST` | `/api/endpoints` | Create an endpoint (`name` trimmed, blank refused with `400`; `slug`, optional `secret`, `targetUrl`, `headers` object); `409` when the slug is already taken |
 | `PUT` | `/api/endpoints/:id` | Replace `targetUrl`, `headers` and `active` (full replace; `null` target = inspect only, `active: false` pauses). Optional `secret` rotates the signing secret, `null` clears it, omitted keeps it; the previous secret keeps verifying for 24 hours |
 | `GET` | `/api/endpoints/:id/events?limit=50&status=dead` | Recent events for one endpoint, each with `last_attempt` and the full `attempts_history` ordered by attempt number; optional `status` (`pending`, `delivered`, `dead`), `400` on anything else. `limit` is clamped to 1–200 (fractional values round down). `format=csv` returns the same rows as a CSV download (metadata columns only, quoted cells), and `format=csv&rows=attempts` returns one row per attempt (`event_id, attempt_no, attempted_at, status_code, duration_ms, error, response_body`) for the same filtered events |
 | `POST` | `/api/events/:id/replay` | Queue the stored payload again as a new event (`201`), `404` when the id is unknown |
@@ -120,7 +120,7 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 ## Tests and the local gate
 
 ```bash
-npm test        # 75 tests, 18 files (needs DATABASE_URL for the integration ones)
+npm test        # 76 tests, 18 files (needs DATABASE_URL for the integration ones)
 npm run ci      # the whole gate, exactly what must pass before a push
 ```
 
@@ -140,7 +140,8 @@ and the API return only the requested status, an unknown status is a 400, the CS
 cells and keeps the filter, and `rows=attempts` emits one row per attempt for the filtered events),
 and a non-UUID path id (an unknown `404` from the events, update and replay routes instead of a
 Postgres uuid error), and a duplicate slug on create (one `201`, then `409` with no second row;
-the form redirects back with `slug-taken`), and a redirecting receiver (a `302` fails the attempt
+the form redirects back with `slug-taken`) and a blank name on create (400 and no row, instead of the
+check constraint coming back as a 500), and a redirecting receiver (a `302` fails the attempt
 instead of the payload being re-sent as a body-less `GET`), and the create form (a non-http target
 URL redirects back with `bad-target` and stores no row, an http one is stored),
 and the worker route's bearer token (503 with no `WORKER_TOKEN`, 401 for a missing, wrong or
