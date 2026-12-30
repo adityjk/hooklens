@@ -16,6 +16,11 @@ export async function POST(request: Request) {
   if (!body || typeof body.name !== "string" || typeof body.slug !== "string") {
     return NextResponse.json({ error: "name and slug are required" }, { status: 400 });
   }
+  // The form trims and refuses a blank name; the table's check constraint would make it a 500.
+  const name = body.name.trim();
+  if (!name) {
+    return NextResponse.json({ error: "name is required" }, { status: 400 });
+  }
   if (!SLUG.test(body.slug)) {
     return NextResponse.json({ error: "slug must be 2-64 chars of a-z, 0-9 and -" }, { status: 400 });
   }
@@ -25,7 +30,7 @@ export async function POST(request: Request) {
   }
 
   const endpoint = await createEndpoint(getDb(), {
-    name: body.name.slice(0, 120),
+    name: name.slice(0, 120),
     slug: body.slug,
     secret: typeof body.secret === "string" && body.secret ? body.secret : null,
     targetUrl,

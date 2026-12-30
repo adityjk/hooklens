@@ -41,6 +41,14 @@ suite("POST /api/endpoints", () => {
     expect((await create({ name: "bad", slug: "Not A Slug" })).status).toBe(400);
   });
 
+  it("refuses a blank name with 400 and stores no row", async () => {
+    const blankSlug = `blank-${randomUUID().slice(0, 8)}`;
+    expect((await create({ name: "", slug: blankSlug })).status).toBe(400);
+    expect((await create({ name: "   ", slug: blankSlug })).status).toBe(400);
+    const [row] = await sql`select count(*)::int as n from endpoints where slug = ${blankSlug}`;
+    expect(row.n).toBe(0);
+  });
+
   it("only recognises the Postgres unique_violation code", () => {
     expect(isDuplicateSlug({ code: "23505" })).toBe(true);
     expect(isDuplicateSlug(new Error("boom"))).toBe(false);
