@@ -114,6 +114,38 @@ suite("POST /api/ingest/:slug", () => {
     expect(pulls).toBeLessThan(30); // 1 MB / 64 KB = 16; buffering first would pull all 201
   });
 
+  async function eventCount() {
+    const [row] = await sql`
+      select count(*)::int as n from events ev
+      join endpoints ep on ep.id = ev.endpoint_id where ep.slug = ${slug}
+    `;
+    return row.n;
+  }
+
+  it("400s a body that is not UTF-8 text and stores nothing", async () => {
+    const before = await eventCount();
+    const response = await POST(
+      new Request(`http://localhost/api/ingest/${slug}`, {
+        method: "POST",
+        headers: signed(""),
+        body: new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]),
+      }),
+      { params: Promise.resolve({ slug }) },
+    );
+
+    expect(response.status).toBe(400);
+    expect(await eventCount()).toBe(before);
+  });
+
+  it("400s a signed body carrying a NUL byte instead of a postgres 500", async () => {
+    const before = await eventCount();
+    const body = '{"a":"\u0000"}';
+    const response = await ingest(body, signed(body));
+
+    expect(response.status).toBe(400);
+    expect(await eventCount()).toBe(before);
+  });
+
   it("still accepts a chunked body under the cap", async () => {
     const body = JSON.stringify({ id: randomUUID() });
     const stream = new ReadableStream<Uint8Array>({
