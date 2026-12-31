@@ -59,7 +59,7 @@ Send the same body twice: the second call returns `200 { "duplicate": true }` an
 
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/api/ingest/:slug` | Ingest one event. `202` created, `200` duplicate, `401` bad signature, `404` unknown/inactive endpoint, `413` over 1 MB |
+| `POST` | `/api/ingest/:slug` | Ingest one event. `202` created, `200` duplicate, `400` body is not UTF-8 text or carries a NUL byte, `401` bad signature, `404` unknown/inactive endpoint, `413` over 1 MB |
 | `GET` | `/api/endpoints` | List endpoints with event and pending counts |
 | `POST` | `/api/endpoints` | Create an endpoint (`name` trimmed, blank refused with `400`; `slug`, optional `secret`, `targetUrl`, `headers` object); `409` when the slug is already taken |
 | `PUT` | `/api/endpoints/:id` | Replace `targetUrl`, `headers` and `active` (full replace; `null` target = inspect only, `active: false` pauses). Optional `secret` rotates the signing secret, `null` clears it, omitted keeps it; the previous secret keeps verifying for 24 hours |
@@ -77,7 +77,7 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 
 - **Dedupe key is explicit.** A sender's `x-idempotency-key` wins; otherwise the SHA-256 of the raw body is used. The unique index `(endpoint_id, dedupe_key)` is the actual guarantee, not application logic, so concurrent retries still collapse.
 - **Retries claim with `for update skip locked` plus a lease.** Row locks only live for the claiming transaction, so the claim also pushes `next_attempt_at` two minutes out; without that lease a second worker re-reads the same row and sends it twice (a test caught exactly this). Backoff is 5s, 30s, 2m, 10m, 1h with ±20% jitter.
-- **Raw body, not parsed JSON.** Verification must hash the bytes the sender signed, so the handler reads text first and stores it verbatim.
+- **Raw body, not parsed JSON.** Verification must hash the bytes the sender signed, so the handler reads the bytes first and stores them verbatim. The bytes are decoded strictly: a body that is not UTF-8 text, or that carries a NUL byte Postgres `text` cannot hold, is refused with `400` — a lenient decode would store replacement characters and break the payload's own hash and the sender's signature (or hand Postgres a throw and answer `500`).
 - **No ORM.** One schema file, plain SQL, a 40-line migration runner. The queries are the documentation.
 - **The 1 MB ingest cap is enforced while reading, not after.** `request.text()` buffered a whole
   upload before the size check, so one anonymous 500 MB POST cost 500 MB of memory. A declared
@@ -120,7 +120,7 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 ## Tests and the local gate
 
 ```bash
-npm test        # 76 tests, 18 files (needs DATABASE_URL for the integration ones)
+npm test        # 78 tests, 18 files (needs DATABASE_URL for the integration ones)
 npm run ci      # the whole gate, exactly what must pass before a push
 ```
 
@@ -149,7 +149,8 @@ extra-token guess, 200 for the right one — compared with `timingSafeEqual`, li
 the login password), and a chunked sender (an event whose stored headers carry `transfer-encoding`
 and `expect` is delivered instead of failing every attempt with `fetch failed`, and its
 `x-idempotency-key` still arrives), and the CSV export's formula guard (a reply and an error starting
-with `=` or `+` leave with a leading `'`).
+with `=` or `+` leave with a leading `'`), and a body that is not storable text (invalid UTF-8 bytes and a
+signed NUL byte each answer `400` and store no row).
 Each of the ten mutations used to check
 this suite — removing the replay window, forcing `delivered` on failure, dropping the claim lease,
 and so on — makes at least one test fail.

@@ -12,10 +12,10 @@ const MAX_BODY_BYTES = 1_000_000;
  * content-length is refused outright; a chunked body is cut off at the cap and the
  * rest cancelled, so the unauthenticated route never holds more than 1 MB.
  */
-async function readCapped(request: Request, cap: number): Promise<string | null> {
+async function readCapped(request: Request, cap: number): Promise<Uint8Array | null> {
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > cap) return null;
-  if (!request.body) return "";
+  if (!request.body) return new Uint8Array(0);
 
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -30,7 +30,22 @@ async function readCapped(request: Request, cap: number): Promise<string | null>
     }
     chunks.push(value);
   }
-  return new TextDecoder().decode(Buffer.concat(chunks));
+  return Buffer.concat(chunks);
+}
+
+/**
+ * Postgres text holds no NUL byte, and decoding a non-UTF-8 body with replacement
+ * characters would store a payload that no longer matches its own hash or the
+ * sender's signature. Refuse both instead of handing Postgres the throw.
+ */
+function storableText(bytes: Uint8Array): string | null {
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+  return text.includes("\0") ? null : text;
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }) {
@@ -41,9 +56,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     return NextResponse.json({ error: "unknown endpoint" }, { status: 404 });
   }
 
-  const rawBody = await readCapped(request, MAX_BODY_BYTES);
-  if (rawBody === null) {
+  const bytes = await readCapped(request, MAX_BODY_BYTES);
+  if (bytes === null) {
     return NextResponse.json({ error: "payload too large" }, { status: 413 });
+  }
+  const rawBody = storableText(bytes);
+  if (rawBody === null) {
+    return NextResponse.json({ error: "body must be UTF-8 text without NUL bytes" }, { status: 400 });
   }
 
   const headers = Object.fromEntries(request.headers.entries());
