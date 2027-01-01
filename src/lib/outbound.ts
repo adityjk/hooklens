@@ -21,7 +21,8 @@ export function cleanHeaders(input: unknown): Record<string, string> {
     const name = rawName.trim().toLowerCase();
     const value = typeof rawValue === "string" ? rawValue.trim() : "";
     if (!NAME.test(name) || RESERVED.has(name) || !value) continue;
-    if (value.length > MAX_VALUE || /[\r\n]/.test(value)) continue;
+    // A NUL byte is valid JSON (so it would survive storage) but fetch refuses it at delivery time.
+    if (value.length > MAX_VALUE || /[\r\n\u0000]/.test(value)) continue;
     out[name] = value;
   }
   return out;

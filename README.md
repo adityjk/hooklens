@@ -61,8 +61,8 @@ Send the same body twice: the second call returns `200 { "duplicate": true }` an
 |---|---|---|
 | `POST` | `/api/ingest/:slug` | Ingest one event. `202` created, `200` duplicate, `400` body is not UTF-8 text or carries a NUL byte, `401` bad signature, `404` unknown/inactive endpoint, `413` over 1 MB |
 | `GET` | `/api/endpoints` | List endpoints with event and pending counts |
-| `POST` | `/api/endpoints` | Create an endpoint (`name` trimmed, blank refused with `400`; `slug`, optional `secret`, `targetUrl`, `headers` object); `409` when the slug is already taken |
-| `PUT` | `/api/endpoints/:id` | Replace `targetUrl`, `headers` and `active` (full replace; `null` target = inspect only, `active: false` pauses). Optional `secret` rotates the signing secret, `null` clears it, omitted keeps it; the previous secret keeps verifying for 24 hours |
+| `POST` | `/api/endpoints` | Create an endpoint (`name` trimmed, blank refused with `400`; `slug`, optional `secret`, `targetUrl`, `headers` object); a NUL byte in `name`, `secret` or `targetUrl` is a `400`; `409` when the slug is already taken |
+| `PUT` | `/api/endpoints/:id` | Replace `targetUrl`, `headers` and `active` (full replace; `null` target = inspect only, `active: false` pauses). Optional `secret` rotates the signing secret, `null` clears it, omitted keeps it; the previous secret keeps verifying for 24 hours. A NUL byte in `targetUrl` or `secret` is a `400` |
 | `GET` | `/api/endpoints/:id/events?limit=50&status=dead` | Recent events for one endpoint, each with `last_attempt` and the full `attempts_history` ordered by attempt number; optional `status` (`pending`, `delivered`, `dead`), `400` on anything else. `limit` is clamped to 1–200 (fractional values round down). `format=csv` returns the same rows as a CSV download (metadata columns only, quoted cells), and `format=csv&rows=attempts` returns one row per attempt (`event_id, attempt_no, attempted_at, status_code, duration_ms, error, response_body`) for the same filtered events |
 | `POST` | `/api/events/:id/replay` | Queue the stored payload again as a new event (`201`), `404` when the id is unknown |
 | `POST` | `/api/worker/run` | Deliver due retries. Requires `Authorization: Bearer $WORKER_TOKEN` |
@@ -120,7 +120,7 @@ Signature header format is Stripe-style: `t=<unix seconds>,v1=<hex hmac-sha256 o
 ## Tests and the local gate
 
 ```bash
-npm test        # 78 tests, 18 files (needs DATABASE_URL for the integration ones)
+npm test        # 80 tests, 18 files (needs DATABASE_URL for the integration ones)
 npm run ci      # the whole gate, exactly what must pass before a push
 ```
 
@@ -129,7 +129,7 @@ backoff curve and its jitter bounds, dedupe at the SQL unique index, the retry w
 success, dead-letter, two workers on one event), and the ingest route called over HTTP (404/401/202/
 200-duplicate/413, idempotency key beating the body hash, a chunked upload cancelled at the 1 MB cap
 after ~16 reads instead of being buffered whole), plus the scheduler guard (off unless
-`WORKER_INTERVAL_MS` is a positive number), the outbound-header validator (reserved names and CRLF
+`WORKER_INTERVAL_MS` is a positive number), the outbound-header validator (reserved names and CRLF or NUL
 values dropped, the 20-header cap) and the endpoint-over-sender header merge, the login cookie
 (expiry, forged signature, missing password, and the proxy's 401/redirect/allow branches), and the
 endpoint edit route (a full replace keeps name/slug/secret, an `ftp:` target is refused without
@@ -150,7 +150,9 @@ the login password), and a chunked sender (an event whose stored headers carry `
 and `expect` is delivered instead of failing every attempt with `fetch failed`, and its
 `x-idempotency-key` still arrives), and the CSV export's formula guard (a reply and an error starting
 with `=` or `+` leave with a leading `'`), and a body that is not storable text (invalid UTF-8 bytes and a
-signed NUL byte each answer `400` and store no row).
+signed NUL byte each answer `400` and store no row), and the endpoint write paths (a NUL byte in
+`name`, `secret` or `targetUrl` answers `400` with no row created or changed, and a NUL header value
+is dropped like the other fetch-refused values).
 Each of the ten mutations used to check
 this suite — removing the replay window, forcing `delivered` on failure, dropping the claim lease,
 and so on — makes at least one test fail.

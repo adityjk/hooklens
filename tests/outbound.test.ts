@@ -17,6 +17,7 @@ describe("cleanHeaders", () => {
         "x-with space": "v",
         "x-empty": "   ",
         "x-newline": "a\r\nb",
+        "x-nul": "a\u0000b",
         "x-number": 5,
         "x-ok": "v",
       }),

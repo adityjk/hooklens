@@ -49,6 +49,15 @@ suite("POST /api/endpoints", () => {
     expect(row.n).toBe(0);
   });
 
+  it("refuses NUL bytes in name, secret or targetUrl with 400 and stores no row", async () => {
+    const nulSlug = `nul-${randomUUID().slice(0, 8)}`;
+    expect((await create({ name: "a\u0000b", slug: nulSlug })).status).toBe(400);
+    expect((await create({ name: "ok", slug: nulSlug, secret: "s\u0000" })).status).toBe(400);
+    expect((await create({ name: "ok", slug: nulSlug, targetUrl: "http://x/\u0000" })).status).toBe(400);
+    const [row] = await sql`select count(*)::int as n from endpoints where slug = ${nulSlug}`;
+    expect(row.n).toBe(0);
+  });
+
   it("only recognises the Postgres unique_violation code", () => {
     expect(isDuplicateSlug({ code: "23505" })).toBe(true);
     expect(isDuplicateSlug(new Error("boom"))).toBe(false);

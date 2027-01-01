@@ -26,6 +26,10 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     return NextResponse.json({ error: "secret must be a string or null" }, { status: 400 });
   }
   const secret = body.secret === undefined ? undefined : typeof body.secret === "string" ? body.secret.trim() || null : null;
+  // Postgres text holds no NUL byte; unguarded it would come back as a 500, like the ingest route fixed.
+  if ((targetUrl && targetUrl.includes("\u0000")) || (secret && secret.includes("\u0000"))) {
+    return NextResponse.json({ error: "targetUrl and secret must not contain NUL bytes" }, { status: 400 });
+  }
 
   const endpoint = await updateEndpoint(getDb(), id, {
     targetUrl,

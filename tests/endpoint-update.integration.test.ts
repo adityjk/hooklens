@@ -159,4 +159,12 @@ suite("PUT /api/endpoints/:id", () => {
     expect((await response.json()).endpoint.secret).toBeNull();
     expect((await sender('{"unsigned":true}')).status).toBe(202);
   });
+
+  it("refuses NUL bytes in targetUrl or secret and changes nothing", async () => {
+    const before = await sql`select target_url, secret from endpoints where id = ${id}`;
+    expect((await put({ targetUrl: "http://x/\u0000", headers: {} })).status).toBe(400);
+    expect((await put({ targetUrl: null, headers: {}, secret: "x\u0000" })).status).toBe(400);
+    const after = await sql`select target_url, secret from endpoints where id = ${id}`;
+    expect(after[0]).toEqual(before[0]);
+  });
 });

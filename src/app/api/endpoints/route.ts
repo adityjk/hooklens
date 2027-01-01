@@ -28,11 +28,16 @@ export async function POST(request: Request) {
   if (body.targetUrl && !targetUrl) {
     return NextResponse.json({ error: "targetUrl must be an http(s) url or null" }, { status: 400 });
   }
+  const secret = typeof body.secret === "string" && body.secret ? body.secret : null;
+  // Postgres text holds no NUL byte; unguarded it would come back as a 500, like the ingest route fixed.
+  if (name.includes("\u0000") || (targetUrl && targetUrl.includes("\u0000")) || (secret && secret.includes("\u0000"))) {
+    return NextResponse.json({ error: "name, targetUrl and secret must not contain NUL bytes" }, { status: 400 });
+  }
 
   const endpoint = await createEndpoint(getDb(), {
     name: name.slice(0, 120),
     slug: body.slug,
-    secret: typeof body.secret === "string" && body.secret ? body.secret : null,
+    secret,
     targetUrl,
     headers: cleanHeaders(body.headers),
   }).catch((error: unknown) => {
