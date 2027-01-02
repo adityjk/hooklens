@@ -21,7 +21,9 @@ export async function POST(request: Request) {
   if (!name) {
     return NextResponse.json({ error: "name is required" }, { status: 400 });
   }
-  if (!SLUG.test(body.slug)) {
+  // The form trims and lowercases the slug; the API must agree, so the same input is not a 400 here but a 201 there.
+  const slug = body.slug.trim().toLowerCase();
+  if (!SLUG.test(slug)) {
     return NextResponse.json({ error: "slug must be 2-64 chars of a-z, 0-9 and -" }, { status: 400 });
   }
   const targetUrl = body.targetUrl ? cleanTargetUrl(body.targetUrl) : null;
@@ -36,7 +38,7 @@ export async function POST(request: Request) {
 
   const endpoint = await createEndpoint(getDb(), {
     name: name.slice(0, 120),
-    slug: body.slug,
+    slug,
     secret,
     targetUrl,
     headers: cleanHeaders(body.headers),
