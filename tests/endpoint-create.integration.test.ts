@@ -58,6 +58,18 @@ suite("POST /api/endpoints", () => {
     expect(row.n).toBe(0);
   });
 
+  it("trims and lowercases the slug, like the create form", async () => {
+    const slug = `Norm-${randomUUID().slice(0, 8)}`;
+    const created = await create({ name: "ok", slug: `  ${slug}  ` });
+    expect(created.status).toBe(201);
+    expect((await created.json()).endpoint.slug).toBe(slug.toLowerCase());
+
+    // The unpadded form — what the create form sends — must hit the same row.
+    expect((await create({ name: "ok", slug: slug.toLowerCase() })).status).toBe(409);
+
+    await sql`delete from endpoints where slug = ${slug.toLowerCase()}`;
+  });
+
   it("only recognises the Postgres unique_violation code", () => {
     expect(isDuplicateSlug({ code: "23505" })).toBe(true);
     expect(isDuplicateSlug(new Error("boom"))).toBe(false);
