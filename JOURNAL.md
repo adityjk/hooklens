@@ -237,3 +237,10 @@ One entry per working session. What changed, why, and what is still risky.
 - Why: the two create paths must agree on what a valid slug is, the same rule as the blank name, the duplicate-slug 409 and the bad-id 404. One normalisation line at the trust boundary, no migration, no dependency. Per-user endpoints is still the only unchecked roadmap item and still a multi-session program.
 - Tests: 81 in 18 files. New case in `tests/endpoint-create.integration.test.ts`: a padded upper-case slug 201s and stores the normalised slug, and the unpadded form — what the form sends — then hits the same row with 409. RED first — the old route answered 400.
 - Risk: a slug that differs from an existing one only in case or padding now 409s on the API instead of creating a second endpoint — the form's existing behaviour, now also on the API; ingest reads the slug from the URL, so senders are untouched. Gate: `npm run ci` green, merged as #54.
+
+## 2027-01-02 — the create form's slug-taken redirect, tested
+
+- Added the one create-form branch the 2026-12-22 entry left untested: submitting the form twice with the same slug redirects the second attempt back with `/?error=slug-taken` and stores exactly one row. The `next/navigation` mock the 2026-12-26 entry added for the target-URL cases made the server action callable, but it was only ever exercised for `bad-target` and the happy path — the duplicate-slug branch stayed a gap.
+- Why: the API's duplicate-slug 409 has a test, the form's redirect did not, and the dashboard is the human-facing half of that same rule. Closing a recorded risk, not inventing work. Test only: one case, no behaviour change, no migration, no dependency.
+- Tests: 82 in 18 files. Verified the case is not vacuous first — pointing the action at the wrong redirect string makes it fail, then restored.
+- Risk: none beyond the coverage it adds. Gate: `npm run ci` green, merged as #56.
