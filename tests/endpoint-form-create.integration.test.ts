@@ -59,4 +59,18 @@ suite("create endpoint form", () => {
     expect(message).toBe(`NEXT_REDIRECT:/e/${row.id}`);
     expect(row.target_url).toBe("https://example.com/hook");
   });
+
+  it("redirects back with slug-taken when the slug is already used", async () => {
+    const slug = `form-dup-${randomUUID().slice(0, 8)}`;
+    slugs.push(slug);
+
+    const first = await submit({ name: "first", slug, targetUrl: "https://example.com/hook" });
+    expect(first).toMatch(/^NEXT_REDIRECT:\/e\//);
+
+    const second = await submit({ name: "second", slug, targetUrl: "https://example.com/hook" });
+    expect(second).toBe("NEXT_REDIRECT:/?error=slug-taken");
+
+    const [row] = await sql`select count(*)::int as n from endpoints where slug = ${slug}`;
+    expect(row.n).toBe(1);
+  });
 });
